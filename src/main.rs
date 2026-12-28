@@ -9,13 +9,13 @@ mod mix;
 mod paint;
 mod protocol;
 mod settings;
-mod ui;
 #[cfg(windows)]
 #[path = "win/mod.rs"]
 mod sys;
 #[cfg(not(windows))]
 #[path = "other.rs"]
 mod sys;
+mod ui;
 
 use eframe::egui;
 

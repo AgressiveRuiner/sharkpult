@@ -114,10 +114,8 @@ fn paths() -> Vec<Vec<u16>> {
         let flags = DIGCF_PRESENT | DIGCF_DEVICEINTERFACE;
         let Ok(set) = SetupDiGetClassDevsW(Some(&guid), PCWSTR::null(), None, flags) else { return out };
         for index in 0.. {
-            let mut interface = SP_DEVICE_INTERFACE_DATA {
-                cbSize: size_of::<SP_DEVICE_INTERFACE_DATA>() as u32,
-                ..Default::default()
-            };
+            let mut interface =
+                SP_DEVICE_INTERFACE_DATA { cbSize: size_of::<SP_DEVICE_INTERFACE_DATA>() as u32, ..Default::default() };
             if SetupDiEnumDeviceInterfaces(set, None, &guid, index, &mut interface).is_err() {
                 break;
             }

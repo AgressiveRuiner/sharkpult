@@ -1,0 +1,43 @@
+name: Сборка и тесты
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Windows
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Получить код
+        uses: actions/checkout@v7
+      - name: Установить Rust
+        run: rustup toolchain install stable --profile minimal --component rustfmt,clippy
+      - name: Проверить форматирование
+        run: cargo fmt --check
+      - name: Проверить код (clippy)
+        run: cargo clippy --locked --all-targets -- -D warnings
+      - name: Запустить тесты
+        run: cargo test --locked
+      - name: Собрать программу
+        run: cargo build --locked --release
+      - name: Запуск в трее
+        shell: pwsh
+        run: |
+          $env:SHARKPULT_HOME = "$env:RUNNER_TEMP\sharkpult"
+          $p = Start-Process target\release\sharkpult.exe -ArgumentList --tray -PassThru
+          Start-Sleep 5
+          if ($p.HasExited) { throw "программа завершилась с кодом $($p.ExitCode)" }
+          Stop-Process $p
+      - name: Сохранить готовую программу
+        uses: actions/upload-artifact@v7
+        with:
+          name: sharkpult-windows-x64
+          path: target/release/sharkpult.exe
+          if-no-files-found: error

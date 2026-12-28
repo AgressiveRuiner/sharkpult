@@ -181,16 +181,20 @@ pub fn osd(notice: &Notice, k: f32) -> (u32, u32, Vec<u8>) {
                     };
                     (title, value, ACCENT)
                 }
-                Notice::Mic { muted: true } => {
-                    (tr("Микрофон", "Microphone", "Microfon"), tr("Выключен", "Muted", "Oprit").into(), [0xE5, 0x48, 0x4D])
-                }
+                Notice::Mic { muted: true } => (
+                    tr("Микрофон", "Microphone", "Microfon"),
+                    tr("Выключен", "Muted", "Oprit").into(),
+                    [0xE5, 0x48, 0x4D],
+                ),
                 Notice::Mic { muted: false } => {
                     (tr("Микрофон", "Microphone", "Microfon"), tr("Включён", "On", "Pornit").into(), ACCENT)
                 }
                 Notice::Slot(name) => (tr("Эквалайзер", "Equalizer", "Egalizator"), name.clone(), ACCENT),
-                Notice::Battery(v) => {
-                    (tr("Наушники садятся", "Headset battery is low", "Bateria căștilor e slabă"), format!("{v}%"), [0xE5, 0x48, 0x4D])
-                }
+                Notice::Battery(v) => (
+                    tr("Наушники садятся", "Headset battery is low", "Bateria căștilor e slabă"),
+                    format!("{v}%"),
+                    [0xE5, 0x48, 0x4D],
+                ),
                 Notice::Balance(_) => unreachable!(),
             };
             c.rect(left, 26.0, 4.0, 40.0, 2.0, color);

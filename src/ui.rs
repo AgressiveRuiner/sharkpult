@@ -4,8 +4,8 @@ use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 use eframe::egui::{
-    self, Align, Align2, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Id, Layout, Margin, Pos2,
-    Rect, Response, RichText, Sense, Shape, Stroke, StrokeKind, Ui, Vec2, ViewportCommand, pos2, vec2,
+    self, Align, Align2, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Id, Layout, Margin,
+    Pos2, Rect, Response, RichText, Sense, Shape, Stroke, StrokeKind, Ui, Vec2, ViewportCommand, pos2, vec2,
 };
 
 use crate::app::{App, Audio, AudioCommand, Connection, Endpoint, Volume, anc_name, slot_name};
@@ -107,7 +107,8 @@ pub fn style(ctx: &egui::Context) {
     style.spacing.item_spacing = vec2(10.0, 10.0);
     style.spacing.button_padding = vec2(14.0, 7.0);
     style.spacing.interact_size.y = 32.0;
-    for (kind, size) in [(egui::TextStyle::Body, 14.0), (egui::TextStyle::Button, 14.0), (egui::TextStyle::Small, 12.0)] {
+    for (kind, size) in [(egui::TextStyle::Body, 14.0), (egui::TextStyle::Button, 14.0), (egui::TextStyle::Small, 12.0)]
+    {
         style.text_styles.insert(kind, FontId::proportional(size));
     }
     ctx.set_style_of(egui::Theme::Dark, style);
@@ -161,7 +162,11 @@ fn toggle(ui: &mut Ui, on: Option<bool>, title: &str, hint: &str) -> Option<bool
         if response.has_focus() {
             p.rect_stroke(rect.expand(2.0), CornerRadius::same(14), Stroke::new(1.5, TEXT), StrokeKind::Outside);
         }
-        p.circle_filled(pos2(rect.left() + 12.0 + 16.0 * t, rect.center().y), 9.0, if on.is_some() { TEXT } else { DIM });
+        p.circle_filled(
+            pos2(rect.left() + 12.0 + 16.0 * t, rect.center().y),
+            9.0,
+            if on.is_some() { TEXT } else { DIM },
+        );
         if response.clicked() {
             picked = Some(!value);
         }
@@ -191,7 +196,14 @@ fn keyboard_step(ui: &Ui, response: &Response) -> f32 {
 }
 
 fn missing(ui: &mut Ui) {
-    ui.label(RichText::new(tr("Наушники не сообщают это значение", "The headset does not report this", "Căștile nu raportează această valoare")).color(DIM));
+    ui.label(
+        RichText::new(tr(
+            "Наушники не сообщают это значение",
+            "The headset does not report this",
+            "Căștile nu raportează această valoare",
+        ))
+        .color(DIM),
+    );
 }
 
 impl Window {
@@ -282,7 +294,11 @@ impl Window {
             self.drafts.insert(id, (new, Instant::now()));
         }
         response.widget_info(|| {
-            egui::WidgetInfo::slider(real.is_some(), new as f64, tr("Баланс игры и чата", "Game and chat balance", "Balans joc și chat"))
+            egui::WidgetInfo::slider(
+                real.is_some(),
+                new as f64,
+                tr("Баланс игры и чата", "Game and chat balance", "Balans joc și chat"),
+            )
         });
         let t = ui.ctx().animate_value_with_time(id.with("x"), if changed { new } else { shown }, 0.09);
         let p = ui.painter().with_clip_rect(rect);
@@ -323,7 +339,11 @@ impl Window {
         ui.add_space(-6.0);
         ui.horizontal(|ui| {
             let muted = volume.is_some_and(|v| v.muted);
-            let name = if muted { tr("Включить", "Unmute", "Pornește") } else { tr("Заглушить", "Mute", "Oprește") };
+            let name = if muted {
+                tr("Включить", "Unmute", "Pornește")
+            } else {
+                tr("Заглушить", "Mute", "Oprește")
+            };
             let button = egui::Button::new(RichText::new(name).color(if muted { BG } else { TEXT }))
                 .fill(if muted { ACCENT } else { HOVER })
                 .min_size(vec2(108.0, 0.0));
@@ -355,7 +375,8 @@ impl Window {
         card(ui, tr("Игра и чат", "Game and chat", "Joc și chat"), hint, |ui| {
             let (game, chat) = mix::levels(s.balance.unwrap_or(BALANCE_CENTER));
             ui.horizontal(|ui| {
-                let side = |v: f32| if s.balance.is_some() { format!("{}%", (v * 100.0).round()) } else { String::new() };
+                let side =
+                    |v: f32| if s.balance.is_some() { format!("{}%", (v * 100.0).round()) } else { String::new() };
                 ui.label(RichText::new(tr("Игра", "Game", "Joc")).size(20.0));
                 ui.label(RichText::new(side(game)).color(DIM));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -373,11 +394,15 @@ impl Window {
                     if ui.button(name).clicked() {
                         self.app.audio(AudioCommand::SetDefaults);
                     }
-                    ui.label(RichText::new(tr(
-                        "Звук Windows пойдёт в Game, голосовая связь в Chat. Иначе колесу нечего смешивать",
-                        "Windows sound goes to Game, voice calls to Chat. Otherwise the wheel has nothing to mix",
-                        "Sunetul Windows merge în Game, vocea în Chat. Altfel rotița nu are ce amesteca",
-                    )).size(12.5).color(DIM));
+                    ui.label(
+                        RichText::new(tr(
+                            "Звук Windows пойдёт в Game, голосовая связь в Chat. Иначе колесу нечего смешивать",
+                            "Windows sound goes to Game, voice calls to Chat. Otherwise the wheel has nothing to mix",
+                            "Sunetul Windows merge în Game, vocea în Chat. Altfel rotița nu are ce amesteca",
+                        ))
+                        .size(12.5)
+                        .color(DIM),
+                    );
                 });
             }
         });
@@ -390,7 +415,9 @@ impl Window {
             }
         });
         if !bluetooth {
-            card(ui, tr("Шум вокруг", "Surroundings", "Zgomot exterior"), "", |ui| self.anc(ui, s.headset.anc));
+            card(ui, tr("Шум вокруг", "Surroundings", "Zgomot exterior"), "", |ui| {
+                self.anc(ui, s.headset.anc)
+            });
         }
     }
 
@@ -448,8 +475,20 @@ impl Window {
             let hot = response.hovered() || response.has_focus();
             p.circle_filled(pos2(x, y), if hot { 9.0 } else { 7.5 }, TEXT);
             let value = if *band > 0 { format!("+{band}") } else { band.to_string() };
-            p.text(pos2(x, rect.top() + 6.0), Align2::CENTER_CENTER, value, FontId::proportional(12.5), if hot { TEXT } else { DIM });
-            p.text(pos2(x, rect.bottom() - 6.0), Align2::CENTER_CENTER, FREQUENCIES[i], FontId::proportional(12.5), DIM);
+            p.text(
+                pos2(x, rect.top() + 6.0),
+                Align2::CENTER_CENTER,
+                value,
+                FontId::proportional(12.5),
+                if hot { TEXT } else { DIM },
+            );
+            p.text(
+                pos2(x, rect.bottom() - 6.0),
+                Align2::CENTER_CENTER,
+                FREQUENCIES[i],
+                FontId::proportional(12.5),
+                DIM,
+            );
         }
         p.add(Shape::line(points, Stroke::new(1.5, ACCENT.gamma_multiply(0.45))));
         done
@@ -467,7 +506,8 @@ impl Window {
             "Păstrat în căști și schimbat cu butonul lor, chiar fără calculator",
         );
         card(ui, tr("Эквалайзер", "Equalizer", "Egalizator"), hint, |ui| {
-            let items: Vec<_> = s.headset.slots.iter().filter(|x| x.enabled).map(|x| (x.index, slot_name(x.index))).collect();
+            let items: Vec<_> =
+                s.headset.slots.iter().filter(|x| x.enabled).map(|x| (x.index, slot_name(x.index))).collect();
             let waiting = self.slot.filter(|w| Some(*w) != active);
             if let Some(i) = segments(ui, waiting.or(active), &items) {
                 self.slot = Some(i);
@@ -502,11 +542,15 @@ impl Window {
                     }
                 }
             });
-            ui.label(RichText::new(tr(
-                "Кнопки записывают готовую кривую в выбранную ячейку. Двойной щелчок по полосе ставит ноль",
-                "These buttons write a ready curve into the selected slot. Double-click a band to zero it",
-                "Butoanele scriu o curbă gata făcută în locul ales. Dublu clic pe o bandă o pune la zero",
-            )).size(12.5).color(DIM));
+            ui.label(
+                RichText::new(tr(
+                    "Кнопки записывают готовую кривую в выбранную ячейку. Двойной щелчок по полосе ставит ноль",
+                    "These buttons write a ready curve into the selected slot. Double-click a band to zero it",
+                    "Butoanele scriu o curbă gata făcută în locul ales. Dublu clic pe o bandă o pune la zero",
+                ))
+                .size(12.5)
+                .color(DIM),
+            );
         });
         self.rules(ui, s);
     }
@@ -541,17 +585,27 @@ impl Window {
                 };
                 egui::ComboBox::from_id_salt("rule app").width(200.0).selected_text(shown).show_ui(ui, |ui| {
                     if s.recent.is_empty() {
-                        ui.label(RichText::new(tr("Откройте игру, и она появится здесь", "Open a game and it will appear here", "Deschideți un joc și va apărea aici")).color(DIM));
+                        ui.label(
+                            RichText::new(tr(
+                                "Откройте игру, и она появится здесь",
+                                "Open a game and it will appear here",
+                                "Deschideți un joc și va apărea aici",
+                            ))
+                            .color(DIM),
+                        );
                     }
                     for exe in &s.recent {
                         ui.selectable_value(&mut self.rule.0, exe.clone(), exe);
                     }
                 });
-                egui::ComboBox::from_id_salt("rule slot").width(130.0).selected_text(slot_name(self.rule.1)).show_ui(ui, |ui| {
-                    for x in s.headset.slots.iter().filter(|x| x.enabled) {
-                        ui.selectable_value(&mut self.rule.1, x.index, slot_name(x.index));
-                    }
-                });
+                egui::ComboBox::from_id_salt("rule slot").width(130.0).selected_text(slot_name(self.rule.1)).show_ui(
+                    ui,
+                    |ui| {
+                        for x in s.headset.slots.iter().filter(|x| x.enabled) {
+                            ui.selectable_value(&mut self.rule.1, x.index, slot_name(x.index));
+                        }
+                    },
+                );
                 let add = egui::Button::new(tr("Добавить", "Add", "Adaugă"));
                 if ui.add_enabled(!self.rule.0.is_empty(), add).clicked() {
                     let rule = Rule { exe: std::mem::take(&mut self.rule.0), slot: self.rule.1 };
@@ -567,18 +621,30 @@ impl Window {
     fn page_mic(&mut self, ui: &mut Ui, s: &Snapshot) {
         card(ui, tr("Микрофон", "Microphone", "Microfon"), "", |ui| {
             if s.headset.mic_muted == Some(true) {
-                ui.label(RichText::new(tr(
-                    "Выключен кнопкой на наушниках. Включить можно только ею",
-                    "Muted by the button on the headset. Only that button can unmute it",
-                    "Oprit de la butonul căștilor. Se poate porni doar de acolo",
-                )).color(RED));
+                ui.label(
+                    RichText::new(tr(
+                        "Выключен кнопкой на наушниках. Включить можно только ею",
+                        "Muted by the button on the headset. Only that button can unmute it",
+                        "Oprit de la butonul căștilor. Se poate porni doar de acolo",
+                    ))
+                    .color(RED),
+                );
             }
-            self.volume(ui, tr("Громкость в Windows", "Windows volume", "Volum în Windows"), Endpoint::Mic, s.audio.mic);
+            self.volume(
+                ui,
+                tr("Громкость в Windows", "Windows volume", "Volum în Windows"),
+                Endpoint::Mic,
+                s.audio.mic,
+            );
         });
         if s.connection == Connection::Bluetooth {
             return;
         }
-        let hint = tr("Слышать себя в наушниках, чтобы не говорить громче, чем нужно", "Hear yourself so you do not speak louder than needed", "Vă auziți în căști, ca să nu vorbiți prea tare");
+        let hint = tr(
+            "Слышать себя в наушниках, чтобы не говорить громче, чем нужно",
+            "Hear yourself so you do not speak louder than needed",
+            "Vă auziți în căști, ca să nu vorbiți prea tare",
+        );
         card(ui, tr("Свой голос", "Sidetone", "Vocea proprie"), hint, |ui| {
             let real = s.headset.sidetone.map(f32::from);
             if let Some(v) = self.slider(ui, "sidetone", real, SIDETONE_MAX as f32, "") {
@@ -610,43 +676,82 @@ impl Window {
 
     fn page_headset(&mut self, ui: &mut Ui, s: &Snapshot) {
         let h = &s.headset;
-        let hint = tr("Колесо на чашке, работает и без этой программы", "The wheel on the ear cup, works without this program too", "Rotița de pe cupă, merge și fără acest program");
-        card(ui, tr("Что крутит колесо", "What the wheel controls", "Ce reglează rotița"), hint, |ui| {
-            let items = [
-                (0, tr("Игра и чат", "Game and chat", "Joc și chat")),
-                (1, tr("Свой голос", "Sidetone", "Vocea proprie")),
-                (2, tr("Шаги врагов", "Footsteps", "Pașii inamicilor")),
-                (3, tr("Громкость Bluetooth", "Bluetooth volume", "Volum Bluetooth")),
-            ]
-            .map(|(v, n)| (v, n.to_string()));
-            if let Some(v) = segments(ui, h.wheel, &items) {
-                self.app.change(Change::Wheel(v));
-            }
-        });
-        let hint = tr("Когда наушники подключены к донглу и телефону сразу", "When the headset is on the dongle and a phone at once", "Când căștile sunt conectate la dongle și la telefon simultan");
-        card(ui, tr("Звонок во время игры", "A call during a game", "Apel în timpul jocului"), hint, |ui| {
-            let items = [
-                (0, tr("Смешать", "Mix", "Amestecă")),
-                (1, tr("Приглушить игру", "Lower the game", "Redu jocul")),
-                (2, tr("Заглушить игру", "Mute the game", "Oprește jocul")),
-            ]
-            .map(|(v, n)| (v, n.to_string()));
-            if let Some(v) = segments(ui, h.call_mix, &items) {
-                self.app.change(Change::CallMix(v));
-            }
-        });
+        let hint = tr(
+            "Колесо на чашке, работает и без этой программы",
+            "The wheel on the ear cup, works without this program too",
+            "Rotița de pe cupă, merge și fără acest program",
+        );
+        card(
+            ui,
+            tr("Что крутит колесо", "What the wheel controls", "Ce reglează rotița"),
+            hint,
+            |ui| {
+                let items = [
+                    (0, tr("Игра и чат", "Game and chat", "Joc și chat")),
+                    (1, tr("Свой голос", "Sidetone", "Vocea proprie")),
+                    (2, tr("Шаги врагов", "Footsteps", "Pașii inamicilor")),
+                    (3, tr("Громкость Bluetooth", "Bluetooth volume", "Volum Bluetooth")),
+                ]
+                .map(|(v, n)| (v, n.to_string()));
+                if let Some(v) = segments(ui, h.wheel, &items) {
+                    self.app.change(Change::Wheel(v));
+                }
+            },
+        );
+        let hint = tr(
+            "Когда наушники подключены к донглу и телефону сразу",
+            "When the headset is on the dongle and a phone at once",
+            "Când căștile sunt conectate la dongle și la telefon simultan",
+        );
+        card(
+            ui,
+            tr("Звонок во время игры", "A call during a game", "Apel în timpul jocului"),
+            hint,
+            |ui| {
+                let items = [
+                    (0, tr("Смешать", "Mix", "Amestecă")),
+                    (1, tr("Приглушить игру", "Lower the game", "Redu jocul")),
+                    (2, tr("Заглушить игру", "Mute the game", "Oprește jocul")),
+                ]
+                .map(|(v, n)| (v, n.to_string()));
+                if let Some(v) = segments(ui, h.call_mix, &items) {
+                    self.app.change(Change::CallMix(v));
+                }
+            },
+        );
         card(ui, tr("Связь и питание", "Link and power", "Conexiune și alimentare"), "", |ui| {
-            let hint = tr("Быстрее звук, меньше дальность и время работы", "Faster sound, shorter range and battery life", "Sunet mai rapid, rază și autonomie mai mici");
-            if let Some(v) = toggle(ui, h.low_latency, tr("Самая низкая задержка", "Ultra-low latency", "Latență minimă"), hint) {
+            let hint = tr(
+                "Быстрее звук, меньше дальность и время работы",
+                "Faster sound, shorter range and battery life",
+                "Sunet mai rapid, rază și autonomie mai mici",
+            );
+            if let Some(v) =
+                toggle(ui, h.low_latency, tr("Самая низкая задержка", "Ultra-low latency", "Latență minimă"), hint)
+            {
                 self.app.change(Change::LowLatency(v));
             }
             let name = tr("Голосовые подсказки", "Voice prompts", "Mesaje vocale");
-            if let Some(v) = toggle(ui, h.prompts, name, tr("Наушники говорят, что включилось", "The headset says what turned on", "Căștile anunță ce s-a pornit")) {
+            if let Some(v) = toggle(
+                ui,
+                h.prompts,
+                name,
+                tr(
+                    "Наушники говорят, что включилось",
+                    "The headset says what turned on",
+                    "Căștile anunță ce s-a pornit",
+                ),
+            ) {
                 self.app.change(Change::Prompts(v));
             }
             ui.add_space(4.0);
             ui.label(tr("Выключаться без звука", "Turn off when idle", "Oprire când nu se aude nimic"));
-            let minutes = |v: u8| if v == 0 { tr("Никогда", "Never", "Niciodată").into() } else { format!("{v} {}", tr("мин", "min", "min")) };
+            let minutes = |v: u8| {
+                if v == 0 {
+                    tr("Никогда", "Never", "Niciodată").into()
+                } else {
+                    format!("{v} {}", tr("мин", "min", "min"))
+                }
+            };
             let mut items: Vec<(u8, String)> = [0, 15, 30, 45, 60].map(|v| (v, minutes(v))).to_vec();
             if let Some(v) = h.auto_off.filter(|v| !items.iter().any(|i| i.0 == *v)) {
                 items.push((v, minutes(v)));
@@ -673,21 +778,37 @@ impl Window {
 
     fn page_program(&mut self, ui: &mut Ui, s: &Snapshot) {
         card(ui, tr("Программа", "Program", "Program"), "", |ui| {
-            if let Some(v) = toggle(ui, Some(self.autostart), tr("Запускать вместе с Windows", "Start with Windows", "Pornește odată cu Windows"), "") {
+            if let Some(v) = toggle(
+                ui,
+                Some(self.autostart),
+                tr("Запускать вместе с Windows", "Start with Windows", "Pornește odată cu Windows"),
+                "",
+            ) {
                 match crate::sys::set_autostart(v) {
                     Ok(()) => self.autostart = v,
                     Err(e) => self.app.fail(e),
                 }
             }
-            let hint = tr("Когда крутите колесо или нажимаете кнопки на наушниках", "When you turn the wheel or press headset buttons", "Când rotiți rotița sau apăsați butoanele căștilor");
-            if let Some(v) = toggle(ui, Some(s.settings.osd), tr("Плашка на экране", "On-screen panel", "Panou pe ecran"), hint) {
+            let hint = tr(
+                "Когда крутите колесо или нажимаете кнопки на наушниках",
+                "When you turn the wheel or press headset buttons",
+                "Când rotiți rotița sau apăsați butoanele căștilor",
+            );
+            if let Some(v) =
+                toggle(ui, Some(s.settings.osd), tr("Плашка на экране", "On-screen panel", "Panou pe ecran"), hint)
+            {
                 self.app.edit_settings(|s| s.osd = v);
             }
             ui.add_space(4.0);
             ui.label(tr("Язык", "Language", "Limbă"));
             use i18n::Setting::*;
-            let items = [(Auto, tr("Как в Windows", "As in Windows", "Ca în Windows")), (Ru, "Русский"), (En, "English"), (Ro, "Română")]
-                .map(|(v, n)| (v, n.to_string()));
+            let items = [
+                (Auto, tr("Как в Windows", "As in Windows", "Ca în Windows")),
+                (Ru, "Русский"),
+                (En, "English"),
+                (Ro, "Română"),
+            ]
+            .map(|(v, n)| (v, n.to_string()));
             if let Some(v) = segments(ui, Some(s.settings.language), &items) {
                 i18n::set(v);
                 self.app.edit_settings(|s| s.language = v);
@@ -712,12 +833,17 @@ impl Window {
                 }
             });
         });
-        let hint = tr("Для баланса по Bluetooth: эти программы считаются чатом, остальные игрой", "For the Bluetooth balance: these programs count as chat, the rest as game", "Pentru balansul prin Bluetooth: aceste programe sunt chat, restul sunt joc");
+        let hint = tr(
+            "Для баланса по Bluetooth: эти программы считаются чатом, остальные игрой",
+            "For the Bluetooth balance: these programs count as chat, the rest as game",
+            "Pentru balansul prin Bluetooth: aceste programe sunt chat, restul sunt joc",
+        );
         card(ui, tr("Программы для общения", "Chat programs", "Programe de chat"), hint, |ui| {
             let mut remove = None;
             ui.horizontal_wrapped(|ui| {
                 for (i, exe) in s.settings.chat_apps.iter().enumerate() {
-                    if ui.button(format!("{exe}  ×")).on_hover_text(tr("Убрать", "Remove", "Șterge")).clicked() {
+                    if ui.button(format!("{exe}  ×")).on_hover_text(tr("Убрать", "Remove", "Șterge")).clicked()
+                    {
                         remove = Some(i);
                     }
                 }
@@ -736,11 +862,15 @@ impl Window {
                 }
             });
         });
-        ui.label(RichText::new(format!(
-            "SharkPult {} · {}",
-            env!("CARGO_PKG_VERSION"),
-            tr("не связана с Razer Inc.", "not affiliated with Razer Inc.", "fără legătură cu Razer Inc.")
-        )).size(12.5).color(DIM));
+        ui.label(
+            RichText::new(format!(
+                "SharkPult {} · {}",
+                env!("CARGO_PKG_VERSION"),
+                tr("не связана с Razer Inc.", "not affiliated with Razer Inc.", "fără legătură cu Razer Inc.")
+            ))
+            .size(12.5)
+            .color(DIM),
+        );
     }
 
     fn sidebar(&mut self, ui: &mut Ui, s: &Snapshot) {
@@ -780,7 +910,13 @@ impl Window {
                 ui.painter().rect_filled(rect, CornerRadius::same(10), if on { HOVER } else { CARD });
             }
             let ink = if on { TEXT } else { DIM };
-            ui.painter().text(rect.left_center() + vec2(14.0, 0.0), Align2::LEFT_CENTER, page.name(), FontId::proportional(14.5), ink);
+            ui.painter().text(
+                rect.left_center() + vec2(14.0, 0.0),
+                Align2::LEFT_CENTER,
+                page.name(),
+                FontId::proportional(14.5),
+                ink,
+            );
             if response.clicked() {
                 self.page = page;
             }
@@ -803,11 +939,14 @@ impl Window {
             Self::notice(ui, e);
         }
         if s.synapse && matches!(s.connection, Connection::Radio | Connection::Cable) {
-            Self::notice(ui, tr(
-                "Работает Razer Synapse. Он может возвращать свои настройки поверх ваших, закройте его",
-                "Razer Synapse is running. It may put its own settings back over yours, so close it",
-                "Razer Synapse rulează. Poate readuce setările lui peste ale dvs., închideți-l",
-            ));
+            Self::notice(
+                ui,
+                tr(
+                    "Работает Razer Synapse. Он может возвращать свои настройки поверх ваших, закройте его",
+                    "Razer Synapse is running. It may put its own settings back over yours, so close it",
+                    "Razer Synapse rulează. Poate readuce setările lui peste ale dvs., închideți-l",
+                ),
+            );
         }
         let headset_page = matches!(self.page, Page::Equalizer | Page::Headset);
         if self.page != Page::Program {
@@ -817,7 +956,11 @@ impl Window {
                     "Plug in the dongle or connect the headset over Bluetooth",
                     "Conectați dongle-ul sau căștile prin Bluetooth",
                 )),
-                Connection::Off => Some(tr("Включите наушники: держите кнопку питания", "Turn the headset on: hold the power button", "Porniți căștile: țineți apăsat butonul de pornire")),
+                Connection::Off => Some(tr(
+                    "Включите наушники: держите кнопку питания",
+                    "Turn the headset on: hold the power button",
+                    "Porniți căștile: țineți apăsat butonul de pornire",
+                )),
                 Connection::Bluetooth if headset_page => Some(tr(
                     "По Bluetooth наушники не принимают эти настройки. Выставьте их через донгл: они хранятся в самих наушниках",
                     "The headset does not accept these settings over Bluetooth. Set them through the dongle: they stay in the headset",
@@ -889,7 +1032,12 @@ impl eframe::App for Window {
             ui.ctx().request_repaint_after(Duration::from_millis(500));
         }
         let side = egui::Frame::new().fill(SIDE).inner_margin(Margin::symmetric(16, 14));
-        egui::Panel::left("side").exact_size(218.0).resizable(false).show_separator_line(false).frame(side).show(ui, |ui| self.sidebar(ui, &s));
+        egui::Panel::left("side")
+            .exact_size(218.0)
+            .resizable(false)
+            .show_separator_line(false)
+            .frame(side)
+            .show(ui, |ui| self.sidebar(ui, &s));
         let main = egui::Frame::new().fill(BG).inner_margin(Margin { left: 20, right: 6, top: 16, bottom: 0 });
         egui::CentralPanel::no_frame().frame(main).show(ui, |ui| {
             egui::ScrollArea::vertical().id_salt(self.page.name()).auto_shrink([false, false]).show(ui, |ui| {

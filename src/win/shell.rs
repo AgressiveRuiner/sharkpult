@@ -34,11 +34,28 @@ impl Osd {
     fn new() -> windows::core::Result<Self> {
         unsafe {
             let instance = GetModuleHandleW(None)?.into();
-            let class =
-                WNDCLASSW { lpfnWndProc: Some(procedure), hInstance: instance, lpszClassName: w!("SharkPultOsd"), ..Default::default() };
+            let class = WNDCLASSW {
+                lpfnWndProc: Some(procedure),
+                hInstance: instance,
+                lpszClassName: w!("SharkPultOsd"),
+                ..Default::default()
+            };
             RegisterClassW(&class);
             let style = WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
-            let hwnd = CreateWindowExW(style, w!("SharkPultOsd"), w!(""), WS_POPUP, 0, 0, 1, 1, None, None, Some(instance), None)?;
+            let hwnd = CreateWindowExW(
+                style,
+                w!("SharkPultOsd"),
+                w!(""),
+                WS_POPUP,
+                0,
+                0,
+                1,
+                1,
+                None,
+                None,
+                Some(instance),
+                None,
+            )?;
             Ok(Self { hwnd, until: None })
         }
     }
@@ -85,11 +102,22 @@ impl Osd {
                     AlphaFormat: AC_SRC_ALPHA as u8,
                     ..Default::default()
                 };
-                let _ = UpdateLayeredWindow(self.hwnd, None, Some(&at), Some(&size), Some(dc), Some(&from), COLORREF(0), Some(&blend), ULW_ALPHA);
+                let _ = UpdateLayeredWindow(
+                    self.hwnd,
+                    None,
+                    Some(&at),
+                    Some(&size),
+                    Some(dc),
+                    Some(&from),
+                    COLORREF(0),
+                    Some(&blend),
+                    ULW_ALPHA,
+                );
                 SelectObject(dc, old);
                 let _ = DeleteObject(bitmap.into());
                 let _ = ShowWindow(self.hwnd, SW_SHOWNOACTIVATE);
-                let _ = SetWindowPos(self.hwnd, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+                let _ =
+                    SetWindowPos(self.hwnd, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
                 self.until = Some(Instant::now() + SHOWN);
                 SetTimer(Some(self.hwnd), 2, SHOWN.as_millis() as u32 + 20, None);
             }
@@ -140,7 +168,11 @@ impl Tray {
         let item = |t: &str| MenuItem::new(t, true, None);
         let open = item(tr("Открыть", "Open", "Deschide"));
         let center = item(tr("Игра и чат поровну", "Game and chat even", "Joc și chat egal"));
-        let mic = item(tr("Микрофон: выключить или включить", "Microphone: mute or unmute", "Microfon: oprește sau pornește"));
+        let mic = item(tr(
+            "Микрофон: выключить или включить",
+            "Microphone: mute or unmute",
+            "Microfon: oprește sau pornește",
+        ));
         let quit = item(tr("Выход", "Quit", "Ieșire"));
         let modes = [AncMode::Off, AncMode::On, AncMode::Ambient].map(|m| {
             let name = match m {
@@ -248,11 +280,14 @@ pub fn run(app: &App, quit: impl Fn()) {
     let mut keys_on = app.lock().settings.hotkeys;
     let busy = hotkeys(keys_on);
     if !busy.is_empty() {
-        app.fail(tr(
-            "Часть горячих клавиш занята другой программой",
-            "Some hotkeys are taken by another program",
-            "Unele taste sunt ocupate de alt program",
-        ).into());
+        app.fail(
+            tr(
+                "Часть горячих клавиш занята другой программой",
+                "Some hotkeys are taken by another program",
+                "Unele taste sunt ocupate de alt program",
+            )
+            .into(),
+        );
     }
     let window = osd.hwnd.0 as usize;
     app.on_notice(move || {

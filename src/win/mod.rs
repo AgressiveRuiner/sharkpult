@@ -46,7 +46,11 @@ pub fn set_autostart(on: bool) -> Result<(), String> {
     match result {
         ERROR_SUCCESS => Ok(()),
         ERROR_FILE_NOT_FOUND if !on => Ok(()),
-        e => Err(format!("{}: {}", tr("Автозапуск не изменился", "Autostart did not change", "Pornirea automată nu s-a schimbat"), e.to_hresult().message())),
+        e => Err(format!(
+            "{}: {}",
+            tr("Автозапуск не изменился", "Autostart did not change", "Pornirea automată nu s-a schimbat"),
+            e.to_hresult().message()
+        )),
     }
 }
 
@@ -104,12 +108,15 @@ fn bluetooth_battery() -> Option<u8> {
             if SetupDiGetDevicePropertyW(set, &device, &NAME, &mut kind, Some(&mut name), Some(&mut size), 0).is_err() {
                 continue;
             }
-            let wide: Vec<u16> = name[..size as usize].as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).collect();
+            let wide: Vec<u16> =
+                name[..size as usize].as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).collect();
             if !String::from_utf16_lossy(&wide).to_lowercase().contains("blackshark v3 pro") {
                 continue;
             }
             let mut value = [0u8; 1];
-            if SetupDiGetDevicePropertyW(set, &device, &BATTERY, &mut kind, Some(&mut value), None, 0).is_ok() && value[0] <= 100 {
+            if SetupDiGetDevicePropertyW(set, &device, &BATTERY, &mut kind, Some(&mut value), None, 0).is_ok()
+                && value[0] <= 100
+            {
                 result = Some(value[0]);
                 break;
             }
@@ -180,7 +187,9 @@ fn listen(path: &str, seconds: u64) {
         let start = std::time::Instant::now();
         while start.elapsed() < Duration::from_secs(seconds) {
             match h.poll(Duration::from_millis(100)) {
-                Ok(events) => lines.extend(events.iter().map(|e| format!("{:.2} {e:?}", start.elapsed().as_secs_f32()))),
+                Ok(events) => {
+                    lines.extend(events.iter().map(|e| format!("{:.2} {e:?}", start.elapsed().as_secs_f32())))
+                }
                 Err(e) => {
                     lines.push(format!("{e:?}"));
                     break;

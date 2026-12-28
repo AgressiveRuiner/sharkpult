@@ -95,7 +95,8 @@ fn scan(devices: &IMMDeviceEnumerator) -> Result<Outputs> {
             let list = devices.EnumAudioEndpoints(flow, DEVICE_STATE_ACTIVE)?;
             for i in 0..list.GetCount()? {
                 let device = list.Item(i)?;
-                let Ok(name) = device.OpenPropertyStore(STGM_READ).and_then(|s| s.GetValue(&PKEY_Device_FriendlyName)) else {
+                let Ok(name) = device.OpenPropertyStore(STGM_READ).and_then(|s| s.GetValue(&PKEY_Device_FriendlyName))
+                else {
                     continue;
                 };
                 let name = name.to_string();
@@ -219,7 +220,8 @@ pub fn run(app: &App, commands: &Receiver<AudioCommand>, stop: &std::sync::atomi
     unsafe {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
     }
-    let Ok(devices) = (unsafe { CoCreateInstance::<_, IMMDeviceEnumerator>(&MMDeviceEnumerator, None, CLSCTX_ALL) }) else {
+    let Ok(devices) = (unsafe { CoCreateInstance::<_, IMMDeviceEnumerator>(&MMDeviceEnumerator, None, CLSCTX_ALL) })
+    else {
         return;
     };
     let mut outputs = Outputs::default();
@@ -252,7 +254,11 @@ pub fn run(app: &App, commands: &Receiver<AudioCommand>, stop: &std::sync::atomi
                 }
             };
             if let Err(e) = result {
-                let text = tr("Windows не приняла настройку звука", "Windows refused the sound setting", "Windows a refuzat setarea de sunet");
+                let text = tr(
+                    "Windows не приняла настройку звука",
+                    "Windows refused the sound setting",
+                    "Windows a refuzat setarea de sunet",
+                );
                 app.fail(format!("{text}: {}", e.message()));
             }
         }
@@ -262,7 +268,8 @@ pub fn run(app: &App, commands: &Receiver<AudioCommand>, stop: &std::sync::atomi
             chat: read(&outputs.chat),
             mic: read(&outputs.mic),
             bluetooth: read(&outputs.bluetooth),
-            defaults_set: default_is(&devices, eConsole, &outputs.game) && default_is(&devices, eCommunications, &outputs.chat),
+            defaults_set: default_is(&devices, eConsole, &outputs.game)
+                && default_is(&devices, eCommunications, &outputs.chat),
         };
         let (balance, chat, changed) = {
             let mut s = app.lock();
