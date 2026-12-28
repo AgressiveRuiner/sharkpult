@@ -394,7 +394,7 @@ mod tests {
 
     #[test]
     fn slider_flood_becomes_one_command() {
-        let list = (0..20).map(|v| Change::Balance(v));
+        let list = (0..20).map(Change::Balance);
         let list = list.chain([Change::Sidetone(3)]);
         let out = coalesce(list);
         assert_eq!(out.len(), 2);
