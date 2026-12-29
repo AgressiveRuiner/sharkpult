@@ -8,8 +8,11 @@ Testat pe căști simulate. Testarea pe căști reale este în curs.
 
 ![SharkPult](docs/sound.png)
 
+![SharkPult](docs/panel.png)
+
 ## Funcții
 
+- Panou lângă pictogramă sau pe [bara WinRust](https://github.com/HuhDept/WinRust): balans, anularea zgomotului și volumul fiecărui program în locul mixerului Windows
 - Balansul joc/chat, același pe care îl rotește rotița, cu panou pe ecran
 - Anularea zgomotului, modul ambiental, auzirea propriei voci
 - Egalizator: sloturi păstrate în căști, alese automat pentru fiecare joc

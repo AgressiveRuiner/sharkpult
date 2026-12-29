@@ -11,14 +11,19 @@ use windows::Win32::UI::HiDpi::GetDpiForMonitor;
 use windows::Win32::UI::HiDpi::MDT_EFFECTIVE_DPI;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
-use windows::core::w;
+use windows::core::{PCWSTR, w};
 
 use crate::app::{App, Connection, Notice, anc_name};
 use crate::headset::{Anc, AncMode, Change};
 use crate::i18n::tr;
 use crate::paint;
 
+pub const CLASS: PCWSTR = w!("SharkPultOsd");
 const WAKE: u32 = WM_APP + 1;
+pub const OPEN: u32 = WM_APP + 2;
+pub const QUIT: u32 = WM_APP + 3;
+/// Панель WinRust показывает заряд отсюда: процент + 1, ноль значит «неизвестно».
+const BATTERY: PCWSTR = w!("SharkPultBattery");
 const SHOWN: Duration = Duration::from_millis(1700);
 
 unsafe extern "system" fn procedure(hwnd: HWND, message: u32, w: WPARAM, l: LPARAM) -> LRESULT {
@@ -37,25 +42,12 @@ impl Osd {
             let class = WNDCLASSW {
                 lpfnWndProc: Some(procedure),
                 hInstance: instance,
-                lpszClassName: w!("SharkPultOsd"),
+                lpszClassName: CLASS,
                 ..Default::default()
             };
             RegisterClassW(&class);
             let style = WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
-            let hwnd = CreateWindowExW(
-                style,
-                w!("SharkPultOsd"),
-                w!(""),
-                WS_POPUP,
-                0,
-                0,
-                1,
-                1,
-                None,
-                None,
-                Some(instance),
-                None,
-            )?;
+            let hwnd = CreateWindowExW(style, CLASS, w!(""), WS_POPUP, 0, 0, 1, 1, None, None, Some(instance), None)?;
             Ok(Self { hwnd, until: None })
         }
     }
@@ -275,7 +267,9 @@ impl GameRules {
 
 pub fn run(app: &App, quit: impl Fn()) {
     let Ok(mut osd) = Osd::new() else { return };
-    let mut tray = Tray::new();
+    let panel = unsafe { RegisterWindowMessageW(w!("SharkPultPanel")) };
+    let mut tray_on = app.lock().settings.tray;
+    let mut tray = if tray_on { Tray::new() } else { None };
     let mut language = app.lock().settings.language;
     let mut keys_on = app.lock().settings.hotkeys;
     let busy = hotkeys(keys_on);
@@ -310,17 +304,19 @@ pub fn run(app: &App, quit: impl Fn()) {
                 _ => {}
             },
             WAKE => {
-                let (notice, settings) = {
+                let (notice, settings, battery) = {
                     let mut s = app.lock();
-                    (s.notices.pop(), (s.settings.language, s.settings.hotkeys))
+                    (s.notices.pop(), (s.settings.language, s.settings.hotkeys, s.settings.tray), s.battery())
                 };
                 if let Some(n) = notice {
                     osd.show(&n);
                 }
-                if settings.0 != language {
-                    language = settings.0;
+                let value = HANDLE(battery.map_or(0, |b| b as usize + 1) as *mut _);
+                let _ = unsafe { SetPropW(osd.hwnd, BATTERY, Some(value)) };
+                if (settings.0, settings.2) != (language, tray_on) {
+                    (language, tray_on) = (settings.0, settings.2);
                     drop(tray.take());
-                    tray = Tray::new();
+                    tray = if tray_on { Tray::new() } else { None };
                 }
                 if settings.1 != keys_on {
                     keys_on = settings.1;
@@ -329,6 +325,17 @@ pub fn run(app: &App, quit: impl Fn()) {
                 if let Some(t) = &mut tray {
                     t.update(app);
                 }
+            }
+            OPEN => super::panel::open_full(app),
+            QUIT => {
+                drop(tray.take());
+                hotkeys(false);
+                quit();
+                return;
+            }
+            // Щелчок по индикатору на панели WinRust.
+            m if m == panel => {
+                super::panel::toggle(app, POINT { x: message.wParam.0 as i32, y: message.lParam.0 as i32 });
             }
             WM_TIMER if message.wParam.0 == 1 => rules.tick(app),
             _ => {}
@@ -339,14 +346,20 @@ pub fn run(app: &App, quit: impl Fn()) {
         }
         osd.tick();
         while let Ok(e) = TrayIconEvent::receiver().try_recv() {
-            if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = e {
-                super::show_window();
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                position,
+                ..
+            } = e
+            {
+                super::panel::toggle(app, POINT { x: position.x as i32, y: position.y as i32 });
             }
         }
         while let Ok(e) = MenuEvent::receiver().try_recv() {
             let Some(t) = &tray else { continue };
             if e.id == t.open.id() {
-                super::show_window();
+                super::panel::open_full(app);
             } else if e.id == t.center.id() {
                 app.step_balance(0);
             } else if e.id == t.mic.id() {

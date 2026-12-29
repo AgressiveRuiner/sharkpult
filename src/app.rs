@@ -1,5 +1,7 @@
 //! Общее состояние и поток, который говорит с наушниками.
 
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -47,8 +49,21 @@ pub enum Endpoint {
     Bluetooth,
 }
 
+/// Программа, которая играет в наушники. Пустой `exe` это системные звуки.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AppVolume {
+    pub exe: String,
+    pub name: String,
+    pub volume: Volume,
+}
+
+/// Значок программы: ширина, высота, RGBA.
+pub type Picture = Arc<(u32, u32, Vec<u8>)>;
+
 #[derive(Debug, Clone)]
 pub enum AudioCommand {
+    AppLevel(String, u8),
+    AppMute(String, bool),
     Level(Endpoint, u8),
     Mute(Endpoint, bool),
     /// Игры на выход Game, голос на выход Chat.
@@ -70,12 +85,16 @@ pub struct Shared {
     usb: Connection,
     pub headset: State,
     pub audio: Audio,
+    pub apps: Vec<AppVolume>,
+    pub icons: HashMap<String, Picture>,
     pub bluetooth_battery: Option<u8>,
     pub synapse: bool,
     pub settings: Settings,
     pub error: Option<(String, Instant)>,
     pub notices: Vec<Notice>,
     pub recent_apps: Vec<String>,
+    /// Окно сейчас маленькое, у значка.
+    pub panel: bool,
 }
 
 impl Shared {
@@ -113,6 +132,7 @@ pub struct App {
     audio: Sender<AudioCommand>,
     window: Wake,
     shell: Wake,
+    watched: Arc<AtomicBool>,
 }
 
 impl App {
@@ -120,7 +140,20 @@ impl App {
         let (device, device_rx) = std::sync::mpsc::channel();
         let (audio, audio_rx) = std::sync::mpsc::channel();
         let shared = Arc::new(Mutex::new(Shared { settings, ..Shared::default() }));
-        (Self { shared, device, audio, window: Wake::default(), shell: Wake::default() }, device_rx, audio_rx)
+        (
+            Self { shared, device, audio, window: Wake::default(), shell: Wake::default(), watched: Arc::default() },
+            device_rx,
+            audio_rx,
+        )
+    }
+
+    /// Окно на экране: только тогда громкость программ стоит опрашивать.
+    pub fn watch(&self, on: bool) {
+        self.watched.store(on, Ordering::Relaxed);
+    }
+
+    pub fn watched(&self) -> bool {
+        self.watched.load(Ordering::Relaxed)
     }
 
     pub fn lock(&self) -> MutexGuard<'_, Shared> {

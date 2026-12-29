@@ -10,7 +10,8 @@ use windows::Win32::Media::Audio::*;
 use windows::Win32::System::Com::*;
 use windows::core::{GUID, HRESULT, Interface, PCWSTR, Result, interface};
 
-use crate::app::{App, Audio, AudioCommand, Connection, Endpoint, Volume};
+use super::icon;
+use crate::app::{App, AppVolume, Audio, AudioCommand, Connection, Endpoint, Volume};
 use crate::i18n::tr;
 use crate::mix::{Mixer, levels};
 use crate::settings;
@@ -140,23 +141,61 @@ fn set_defaults(outputs: &Outputs) -> Result<()> {
     }
 }
 
-/// Приложения, которые играют в это устройство: имя файла и их громкость.
-fn sessions(device: &IMMDevice) -> Result<Vec<(String, ISimpleAudioVolume)>> {
+struct Session {
+    /// Пусто у системных звуков.
+    exe: String,
+    pid: u32,
+    volume: ISimpleAudioVolume,
+}
+
+/// Приложения, которые играют в это устройство.
+fn sessions(device: &IMMDevice) -> Result<Vec<Session>> {
     let mut out = Vec::new();
     unsafe {
         let manager: IAudioSessionManager2 = device.Activate(CLSCTX_ALL, None)?;
         let list = manager.GetSessionEnumerator()?;
         for i in 0..list.GetCount()? {
             let control: IAudioSessionControl2 = list.GetSession(i)?.cast()?;
-            // Системные звуки не трогаем.
-            if control.IsSystemSoundsSession().0 == 0 {
+            if control.GetState()? == AudioSessionStateExpired {
                 continue;
             }
-            let Some(exe) = control.GetProcessId().ok().and_then(super::exe_name) else { continue };
-            out.push((exe, control.cast()?));
+            let pid = control.GetProcessId().unwrap_or(0);
+            let exe = if control.IsSystemSoundsSession().0 == 0 {
+                String::new()
+            } else {
+                let Some(exe) = super::exe_name(pid) else { continue };
+                exe
+            };
+            out.push(Session { exe, pid, volume: control.cast()? });
         }
     }
     Ok(out)
+}
+
+/// Все программы с выходов наушников, одна строка на программу.
+fn list_apps(devices: &[&IMMDevice], known: &mut HashMap<String, icon::Info>) -> Vec<AppVolume> {
+    let mut out: Vec<AppVolume> = Vec::new();
+    for s in devices.iter().flat_map(|d| sessions(d).unwrap_or_default()) {
+        let (Ok(level), Ok(muted)) = (unsafe { (s.volume.GetMasterVolume(), s.volume.GetMute()) }) else { continue };
+        let volume = Volume { level: (level * 100.0).round() as u8, muted: muted.as_bool() };
+        if let Some(same) = out.iter_mut().find(|a| a.exe == s.exe) {
+            same.volume.level = same.volume.level.max(volume.level);
+            same.volume.muted &= volume.muted;
+            continue;
+        }
+        let info = known.entry(s.exe.clone()).or_insert_with(|| icon::info(&s.exe, s.pid));
+        out.push(AppVolume { exe: s.exe, name: info.name.clone(), volume });
+    }
+    // Системные звуки последними, остальные по имени: строки не прыгают под курсором.
+    out.sort_by_key(|a| (a.exe.is_empty(), a.name.to_lowercase()));
+    out
+}
+
+fn for_app(devices: &[&IMMDevice], exe: &str, set: impl Fn(&ISimpleAudioVolume) -> Result<()>) -> Result<()> {
+    for s in devices.iter().flat_map(|d| sessions(d).unwrap_or_default()).filter(|s| s.exe == exe) {
+        set(&s.volume)?;
+    }
+    Ok(())
 }
 
 struct SoftMix {
@@ -192,7 +231,8 @@ impl SoftMix {
             return;
         }
         let Ok(list) = sessions(device) else { return };
-        for (exe, volume) in list {
+        // Системные звуки не трогаем.
+        for Session { exe, volume, .. } in list.into_iter().filter(|s| !s.exe.is_empty()) {
             let is_chat = chat_apps.iter().any(|c| c.eq_ignore_ascii_case(&exe));
             let factor = if is_chat { chat } else { game };
             unsafe {
@@ -206,7 +246,7 @@ impl SoftMix {
     }
 
     fn restore(&mut self, device: &IMMDevice) {
-        for (exe, volume) in sessions(device).unwrap_or_default() {
+        for Session { exe, volume, .. } in sessions(device).unwrap_or_default() {
             if let Some(base) = self.mixer.base(&exe) {
                 let _ = unsafe { volume.SetMasterVolume(base, &CONTEXT) };
                 self.mixer.forget(&exe);
@@ -228,6 +268,8 @@ pub fn run(app: &App, commands: &Receiver<AudioCommand>, stop: &std::sync::atomi
     let mut mix = SoftMix::load();
     let mut scanned: Option<Instant> = None;
     let mut slow: Option<Instant> = None;
+    let mut known: HashMap<String, icon::Info> = HashMap::new();
+    let mut listed: Option<Instant> = None;
     while !stop.load(std::sync::atomic::Ordering::Relaxed) {
         if scanned.is_none_or(|t| t.elapsed() > Duration::from_secs(2)) {
             outputs = scan(&devices).unwrap_or_default();
@@ -241,6 +283,8 @@ pub fn run(app: &App, commands: &Receiver<AudioCommand>, stop: &std::sync::atomi
                 Endpoint::Bluetooth => &outputs.bluetooth,
             };
             let missing = || windows::core::Error::from(windows::Win32::Foundation::ERROR_NOT_FOUND);
+            let all: Vec<&IMMDevice> =
+                [&outputs.game, &outputs.chat, &outputs.bluetooth].into_iter().flatten().map(|o| &o.device).collect();
             let result = unsafe {
                 match command {
                     AudioCommand::Level(e, v) => place(e)
@@ -249,6 +293,14 @@ pub fn run(app: &App, commands: &Receiver<AudioCommand>, stop: &std::sync::atomi
                         .and_then(|o| o.volume.SetMasterVolumeLevelScalar(v.min(100) as f32 / 100.0, &CONTEXT)),
                     AudioCommand::Mute(e, on) => {
                         place(e).as_ref().ok_or_else(missing).and_then(|o| o.volume.SetMute(on, &CONTEXT))
+                    }
+                    AudioCommand::AppLevel(exe, v) => {
+                        listed = None;
+                        for_app(&all, &exe, |s| s.SetMasterVolume(v.min(100) as f32 / 100.0, &CONTEXT))
+                    }
+                    AudioCommand::AppMute(exe, on) => {
+                        listed = None;
+                        for_app(&all, &exe, |s| s.SetMute(on, &CONTEXT))
                     }
                     AudioCommand::SetDefaults => set_defaults(&outputs),
                 }
@@ -271,6 +323,23 @@ pub fn run(app: &App, commands: &Receiver<AudioCommand>, stop: &std::sync::atomi
             defaults_set: default_is(&devices, eConsole, &outputs.game)
                 && default_is(&devices, eCommunications, &outputs.chat),
         };
+        if app.watched() && listed.is_none_or(|t| t.elapsed() > Duration::from_millis(400)) {
+            listed = Some(Instant::now());
+            let all: Vec<&IMMDevice> =
+                [&outputs.game, &outputs.chat, &outputs.bluetooth].into_iter().flatten().map(|o| &o.device).collect();
+            let apps = list_apps(&all, &mut known);
+            let mut s = app.lock();
+            if s.apps != apps {
+                for a in &apps {
+                    if let Some(p) = known.get(&a.exe).and_then(|i| i.picture.clone()) {
+                        s.icons.entry(a.exe.clone()).or_insert(p);
+                    }
+                }
+                s.apps = apps;
+                drop(s);
+                app.changed();
+            }
+        }
         let (balance, chat, changed) = {
             let mut s = app.lock();
             let changed = s.audio != audio;

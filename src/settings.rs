@@ -20,6 +20,8 @@ pub struct Settings {
     /// Плашка на экране при повороте колеса и нажатии кнопок.
     pub osd: bool,
     pub hotkeys: bool,
+    /// Значок в трее. Без него окошко открывают с панели WinRust.
+    pub tray: bool,
     /// Эквалайзер для игр: пока окно впереди, включена его ячейка.
     pub rules: Vec<Rule>,
     /// По Bluetooth баланс делает программа, это её положение 0..=20.
@@ -44,6 +46,7 @@ impl Default for Settings {
             language: i18n::Setting::Auto,
             osd: true,
             hotkeys: true,
+            tray: true,
             rules: Vec::new(),
             soft_balance: BALANCE_CENTER,
             chat_apps: chat.map(String::from).to_vec(),

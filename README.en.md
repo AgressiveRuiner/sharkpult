@@ -8,8 +8,11 @@ Tested on a simulated headset. Testing on a real one is still in progress.
 
 ![SharkPult](docs/sound.png)
 
+![SharkPult](docs/panel.png)
+
 ## Features
 
+- A panel by the tray icon or on the [WinRust bar](https://github.com/HuhDept/WinRust): balance, noise cancelling and the volume of every program instead of the Windows mixer
 - Game/chat balance, the same one the wheel turns, with an on-screen panel
 - Noise cancelling, ambient mode, sidetone
 - Equalizer: slots stored in the headset, chosen automatically per game

@@ -2,6 +2,8 @@
 
 mod audio;
 mod hid;
+mod icon;
+mod panel;
 mod shell;
 
 use std::os::windows::ffi::OsStrExt;
@@ -56,6 +58,10 @@ pub fn set_autostart(on: bool) -> Result<(), String> {
 
 /// Имя файла процесса строчными буквами.
 fn exe_name(pid: u32) -> Option<String> {
+    Some(exe_path(pid)?.rsplit('\\').next()?.to_lowercase())
+}
+
+fn exe_path(pid: u32) -> Option<String> {
     unsafe {
         let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
         let mut buffer = [0u16; 1024];
@@ -63,8 +69,7 @@ fn exe_name(pid: u32) -> Option<String> {
         let ok = QueryFullProcessImageNameW(process, PROCESS_NAME_WIN32, PWSTR(buffer.as_mut_ptr()), &mut size);
         let _ = CloseHandle(process);
         ok.ok()?;
-        let path = String::from_utf16_lossy(&buffer[..size as usize]);
-        Some(path.rsplit('\\').next()?.to_lowercase())
+        Some(String::from_utf16_lossy(&buffer[..size as usize]))
     }
 }
 
@@ -131,29 +136,46 @@ fn find_window() -> Option<HWND> {
     unsafe { FindWindowW(w!("Window Class"), w!("SharkPult")) }.ok()
 }
 
-fn show_window() {
-    if let Some(hwnd) = find_window() {
-        unsafe {
-            let _ = ShowWindow(hwnd, if IsIconic(hwnd).as_bool() { SW_RESTORE } else { SW_SHOW });
-            let _ = SetForegroundWindow(hwnd);
-        }
-    }
-}
-
 pub fn hide_window(_: &eframe::egui::Context) {
-    if let Some(hwnd) = find_window() {
-        let _ = unsafe { ShowWindow(hwnd, SW_HIDE) };
+    panel::hide();
+}
+
+pub fn fit_panel(_: &eframe::egui::Context, height: f32) {
+    panel::fit(height);
+}
+
+pub use panel::open_full;
+
+/// Выход из окна идёт через поток трея: он возвращает приложениям громкость.
+pub fn quit() {
+    if let Ok(shell) = unsafe { FindWindowW(shell::CLASS, None) } {
+        let _ = unsafe { PostMessageW(Some(shell), shell::QUIT, WPARAM(0), LPARAM(0)) };
     }
 }
 
-pub fn window_ready(cc: &eframe::CreationContext<'_>) {
+pub fn window_ready(cc: &eframe::CreationContext<'_>, app: &App, show: bool) {
+    // eframe показывает окно после первого кадра в любом случае. Для запуска в трее прячем его раньше, чем оно мелькнёт.
+    if !show {
+        panel::cloak(true);
+    }
     // Показанное снаружи окно нужно перерисовать.
-    let ctx = cc.egui_ctx.clone();
+    let (ctx, app) = (cc.egui_ctx.clone(), app.clone());
     std::thread::spawn(move || {
-        let mut visible = false;
+        let (mut visible, mut starting) = (false, !show);
         loop {
             std::thread::sleep(Duration::from_millis(60));
-            let now = find_window().is_some_and(|h| unsafe { IsWindowVisible(h) }.as_bool());
+            let hwnd = find_window();
+            let now = hwnd.is_some_and(|h| unsafe { IsWindowVisible(h).as_bool() && !IsIconic(h).as_bool() });
+            if starting && now {
+                starting = false;
+                panel::hide();
+                panel::cloak(false);
+                continue;
+            }
+            app.watch(now);
+            if let Some(h) = hwnd.filter(|_| now) {
+                panel::tick(h);
+            }
             if now && !visible {
                 ctx.request_repaint();
             }
@@ -216,7 +238,13 @@ pub fn run(args: &[String], settings: Settings) -> eframe::Result {
         // Описатель живёт до конца процесса.
         let _mutex = CreateMutexW(None, false, &HSTRING::from("Local\\SharkPult"));
         if GetLastError() == ERROR_ALREADY_EXISTS {
-            show_window();
+            // Первая копия открывает обычное окно.
+            if let Ok(shell) = FindWindowW(shell::CLASS, None) {
+                let mut pid = 0;
+                GetWindowThreadProcessId(shell, Some(&mut pid));
+                let _ = AllowSetForegroundWindow(pid);
+                let _ = PostMessageW(Some(shell), shell::OPEN, WPARAM(0), LPARAM(0));
+            }
             return Ok(());
         }
     }

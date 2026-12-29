@@ -8,7 +8,7 @@ use eframe::egui::{
     Pos2, Rect, Response, RichText, Sense, Shape, Stroke, StrokeKind, Ui, Vec2, ViewportCommand, pos2, vec2,
 };
 
-use crate::app::{App, Audio, AudioCommand, Connection, Endpoint, Volume, anc_name, slot_name};
+use crate::app::{App, AppVolume, Audio, AudioCommand, Connection, Endpoint, Volume, anc_name, slot_name};
 use crate::headset::{Anc, AncMode, BALANCE_CENTER, Change, SIDETONE_MAX, State};
 use crate::i18n::{self, tr};
 use crate::protocol::{BANDS, Bands, FREQUENCIES};
@@ -69,6 +69,7 @@ pub struct Window {
     mic_bands: Option<Bands>,
     rule: (String, u8),
     autostart: bool,
+    textures: HashMap<String, egui::TextureHandle>,
     /// Закрытие окна прячет его в трей.
     hide_on_close: bool,
 }
@@ -195,6 +196,19 @@ fn keyboard_step(ui: &Ui, response: &Response) -> f32 {
     })
 }
 
+fn connection_line(ui: &mut Ui, connection: Connection) {
+    let (color, text) = match connection {
+        Connection::Radio => (GREEN, tr("2,4 ГГц", "2.4 GHz", "2,4 GHz")),
+        Connection::Cable => (GREEN, tr("Кабель", "Cable", "Cablu")),
+        Connection::Bluetooth => (GREEN, "Bluetooth"),
+        Connection::Off => (DIM, tr("Наушники выключены", "The headset is off", "Căștile sunt oprite")),
+        Connection::None => (DIM, tr("Не подключены", "Not connected", "Neconectate")),
+    };
+    let (dot, _) = ui.allocate_exact_size(Vec2::splat(8.0), Sense::hover());
+    ui.painter().circle_filled(dot.center(), 4.0, color);
+    ui.label(RichText::new(text).size(13.0).color(DIM));
+}
+
 fn missing(ui: &mut Ui) {
     ui.label(
         RichText::new(tr(
@@ -217,6 +231,7 @@ impl Window {
             mic_bands: None,
             rule: (String::new(), 1),
             autostart: crate::sys::autostart(),
+            textures: HashMap::new(),
             hide_on_close,
         }
     }
@@ -414,10 +429,166 @@ impl Window {
                 self.volume(ui, tr("Чат", "Chat", "Chat"), Endpoint::Chat, s.audio.chat);
             }
         });
+        card(ui, tr("Программы", "Programs", "Programe"), "", |ui| self.apps(ui, &s.apps));
         if !bluetooth {
             card(ui, tr("Шум вокруг", "Surroundings", "Zgomot exterior"), "", |ui| {
                 self.anc(ui, s.headset.anc)
             });
+        }
+    }
+
+    /// Громкость каждой программы. Щелчок по значку глушит.
+    fn apps(&mut self, ui: &mut Ui, apps: &[AppVolume]) {
+        if apps.is_empty() {
+            let text = tr("Сейчас в наушниках тихо", "Nothing is playing in the headset", "Nimic nu se aude în căști");
+            ui.label(RichText::new(text).color(DIM));
+            return;
+        }
+        for app in apps {
+            let name = if app.exe.is_empty() {
+                tr("Системные звуки", "System sounds", "Sunete de sistem")
+            } else {
+                app.name.as_str()
+            };
+            let muted = app.volume.muted;
+            ui.horizontal(|ui| {
+                let (rect, response) = ui.allocate_exact_size(Vec2::splat(32.0), Sense::click());
+                let hint = if muted {
+                    tr("Включить", "Unmute", "Pornește")
+                } else {
+                    tr("Заглушить", "Mute", "Oprește")
+                };
+                response.widget_info(|| {
+                    egui::WidgetInfo::selected(egui::Role::CheckBox, true, muted, format!("{hint}: {name}"))
+                });
+                if response.hovered() || response.has_focus() {
+                    ui.painter().rect_filled(rect, CornerRadius::same(8), HOVER);
+                }
+                let tint = if muted { Color32::from_white_alpha(70) } else { Color32::WHITE };
+                match self.texture(ui, &app.exe) {
+                    Some(id) => {
+                        let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+                        ui.painter().image(id, rect.shrink(4.0), uv, tint);
+                    }
+                    None => {
+                        let ink = if muted { DIM } else { ACCENT };
+                        let first = name.chars().next().unwrap_or('?').to_uppercase().to_string();
+                        ui.painter().rect_filled(rect.shrink(4.0), CornerRadius::same(7), ink.gamma_multiply(0.18));
+                        ui.painter().text(rect.center(), Align2::CENTER_CENTER, first, FontId::proportional(13.0), ink);
+                    }
+                }
+                if muted {
+                    let r = rect.shrink(6.0);
+                    ui.painter().line_segment([r.left_bottom(), r.right_top()], Stroke::new(2.0, RED));
+                }
+                if response.on_hover_text(hint).clicked() {
+                    self.app.audio(AudioCommand::AppMute(app.exe.clone(), !muted));
+                }
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    ui.spacing_mut().interact_size.y = 20.0;
+                    let text = RichText::new(name).size(13.0).color(if muted { DIM } else { TEXT });
+                    ui.add(egui::Label::new(text).truncate());
+                    let id = format!("app {}", app.exe);
+                    if let Some(v) = self.slider(ui, &id, Some(app.volume.level as f32), 100.0, "%") {
+                        self.app.audio(AudioCommand::AppLevel(app.exe.clone(), v as u8));
+                    }
+                });
+            });
+        }
+    }
+
+    fn texture(&mut self, ui: &Ui, exe: &str) -> Option<egui::TextureId> {
+        if let Some(t) = self.textures.get(exe) {
+            return Some(t.id());
+        }
+        let picture = self.app.lock().icons.get(exe).cloned()?;
+        let image = egui::ColorImage::from_rgba_unmultiplied([picture.0 as usize, picture.1 as usize], &picture.2);
+        let texture = ui.ctx().load_texture(exe, image, egui::TextureOptions::LINEAR);
+        let id = texture.id();
+        self.textures.insert(exe.to_string(), texture);
+        Some(id)
+    }
+
+    /// Окошко у значка: самое нужное, без боковой панели.
+    fn panel(&mut self, ui: &mut Ui, s: &Snapshot) {
+        if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+            crate::sys::hide_window(ui.ctx());
+        }
+        ui.painter().rect_filled(ui.max_rect(), CornerRadius::ZERO, BG);
+        let frame = egui::Frame::new().fill(BG).inner_margin(Margin { left: 18, right: 18, top: 14, bottom: 14 });
+        egui::CentralPanel::no_frame().frame(frame).show(ui, |ui| {
+            let top = ui.cursor().top();
+            let area = egui::ScrollArea::vertical().id_salt("panel").auto_shrink([false, true]);
+            let height = area.show(ui, |ui| self.panel_content(ui, s)).content_size.y;
+            crate::sys::fit_panel(ui.ctx(), top + height + 14.0);
+        });
+    }
+
+    fn panel_content(&mut self, ui: &mut Ui, s: &Snapshot) {
+        let bluetooth = s.connection == Connection::Bluetooth;
+        let there = !matches!(s.connection, Connection::None | Connection::Off);
+        ui.spacing_mut().item_spacing.y = 8.0;
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("BlackShark V3 Pro").size(16.0));
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if let Some(b) = s.battery {
+                    ui.label(RichText::new(format!("{b}%")).size(14.0).color(if b <= 15 { RED } else { TEXT }));
+                }
+                ui.with_layout(Layout::left_to_right(Align::Center), |ui| connection_line(ui, s.connection));
+            });
+        });
+        if let Some(e) = &s.error {
+            Self::notice(ui, e);
+        }
+        let rule = |ui: &mut Ui| {
+            let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 9.0), Sense::hover());
+            ui.painter().hline(r.x_range(), r.center().y, Stroke::new(1.0, LINE));
+        };
+        if there {
+            ui.horizontal(|ui| {
+                ui.label(tr("Игра", "Game", "Joc"));
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| ui.label(tr("Чат", "Chat", "Chat")));
+            });
+            if let Some(v) = self.wheel(ui, s.balance) {
+                self.app.set_balance(v);
+            }
+            if !bluetooth {
+                let modes = [
+                    (AncMode::Off, tr("Выкл.", "Off", "Oprit")),
+                    (AncMode::On, tr("Шумодав", "Noise cancelling", "Anti-zgomot")),
+                    (AncMode::Ambient, tr("Прозрачность", "Ambient", "Ambiental")),
+                ]
+                .map(|(m, n)| (m, n.to_string()));
+                if let Some(mode) = segments(ui, s.headset.anc.map(|a| a.mode), &modes) {
+                    let level = s.headset.anc.map_or(4, |a| a.level);
+                    self.app.change(Change::Anc(Anc { mode, level }));
+                }
+            }
+            rule(ui);
+            let outputs = if bluetooth {
+                vec![(tr("Наушники", "Headset", "Căști"), Endpoint::Bluetooth, s.audio.bluetooth)]
+            } else {
+                vec![
+                    (tr("Игры и музыка", "Games and music", "Jocuri și muzică"), Endpoint::Game, s.audio.game),
+                    (tr("Голосовой чат", "Voice chat", "Chat vocal"), Endpoint::Chat, s.audio.chat),
+                ]
+            };
+            for (name, endpoint, volume) in outputs {
+                ui.label(RichText::new(name).size(13.0));
+                ui.add_space(-8.0);
+                if let Some(v) =
+                    self.slider(ui, &format!("volume {endpoint:?}"), volume.map(|v| v.level.into()), 100.0, "%")
+                {
+                    self.app.audio(AudioCommand::Level(endpoint, v as u8));
+                }
+            }
+            rule(ui);
+            self.apps(ui, &s.apps);
+            rule(ui);
+        }
+        if ui.button(tr("Все настройки", "All settings", "Toate setările")).clicked() {
+            crate::sys::open_full(&self.app);
         }
     }
 
@@ -799,6 +970,16 @@ impl Window {
             {
                 self.app.edit_settings(|s| s.osd = v);
             }
+            let hint = tr(
+                "Без значка окошко открывается с панели WinRust или повторным запуском программы",
+                "Without it, open the panel from the WinRust bar or by starting the program again",
+                "Fără ea, panoul se deschide din bara WinRust sau pornind din nou programul",
+            );
+            if let Some(v) =
+                toggle(ui, Some(s.settings.tray), tr("Значок в трее", "Tray icon", "Pictogramă în bară"), hint)
+            {
+                self.app.edit_settings(|s| s.tray = v);
+            }
             ui.add_space(4.0);
             ui.label(tr("Язык", "Language", "Limbă"));
             use i18n::Setting::*;
@@ -862,6 +1043,9 @@ impl Window {
                 }
             });
         });
+        if ui.button(tr("Выйти из программы", "Quit the program", "Închide programul")).clicked() {
+            crate::sys::quit();
+        }
         ui.label(
             RichText::new(format!(
                 "SharkPult {} · {}",
@@ -877,18 +1061,7 @@ impl Window {
         ui.add_space(6.0);
         ui.label(RichText::new("BlackShark V3 Pro").size(17.0));
         ui.add_space(-6.0);
-        let (color, text) = match s.connection {
-            Connection::Radio => (GREEN, tr("2,4 ГГц", "2.4 GHz", "2,4 GHz")),
-            Connection::Cable => (GREEN, tr("Кабель", "Cable", "Cablu")),
-            Connection::Bluetooth => (GREEN, "Bluetooth"),
-            Connection::Off => (DIM, tr("Наушники выключены", "The headset is off", "Căștile sunt oprite")),
-            Connection::None => (DIM, tr("Не подключены", "Not connected", "Neconectate")),
-        };
-        ui.horizontal(|ui| {
-            let (dot, _) = ui.allocate_exact_size(Vec2::splat(8.0), Sense::hover());
-            ui.painter().circle_filled(dot.center(), 4.0, color);
-            ui.label(RichText::new(text).size(13.0).color(DIM));
-        });
+        ui.horizontal(|ui| connection_line(ui, s.connection));
         if let Some(b) = s.battery {
             ui.add_space(4.0);
             let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 6.0), Sense::hover());
@@ -1003,6 +1176,8 @@ struct Snapshot {
     synapse: bool,
     error: Option<String>,
     recent: Vec<String>,
+    apps: Vec<AppVolume>,
+    panel: bool,
 }
 
 impl eframe::App for Window {
@@ -1026,10 +1201,16 @@ impl eframe::App for Window {
                 synapse: g.synapse,
                 error: g.error.as_ref().filter(|e| e.1.elapsed() < Duration::from_secs(8)).map(|e| e.0.clone()),
                 recent: g.recent_apps.clone(),
+                apps: g.apps.clone(),
+                panel: g.panel,
             }
         };
         if s.error.is_some() || !self.drafts.is_empty() {
             ui.ctx().request_repaint_after(Duration::from_millis(500));
+        }
+        if s.panel {
+            self.panel(ui, &s);
+            return;
         }
         let side = egui::Frame::new().fill(SIDE).inner_margin(Margin::symmetric(16, 14));
         egui::Panel::left("side")
