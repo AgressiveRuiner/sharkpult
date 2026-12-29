@@ -1,7 +1,7 @@
 //! Громкость Windows и баланс игры и чата по Bluetooth.
 
 use std::collections::HashMap;
-use std::sync::mpsc::Receiver;
+use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
 use windows::Win32::Devices::FunctionDiscovery::PKEY_Device_FriendlyName;
@@ -86,6 +86,18 @@ pub fn classify(name: &str, capture: bool) -> Option<Endpoint> {
         false if name.contains("- chat") => Some(Endpoint::Chat),
         false => None,
     }
+}
+
+/// Какие устройства сейчас есть. Открывать их заново нужно, только если список изменился.
+fn present(devices: &IMMDeviceEnumerator) -> Result<Vec<Id>> {
+    let mut out = Vec::new();
+    unsafe {
+        let list = devices.EnumAudioEndpoints(eAll, DEVICE_STATE_ACTIVE)?;
+        for i in 0..list.GetCount()? {
+            out.push(id_of(&list.Item(i)?)?);
+        }
+    }
+    Ok(out)
 }
 
 fn scan(devices: &IMMDeviceEnumerator) -> Result<Outputs> {
@@ -322,12 +334,22 @@ pub fn run(app: &App, commands: &Receiver<AudioCommand>, stop: &std::sync::atomi
     let mut known: HashMap<String, icon::Info> = HashMap::new();
     let mut listed: Option<Instant> = None;
     let mut following = Follow::default();
+    let mut devices_seen: Vec<Id> = Vec::new();
+    let mut first: Option<AudioCommand> = None;
+    let mut mixed: Option<(Instant, u8)> = None;
     while !stop.load(std::sync::atomic::Ordering::Relaxed) {
         if scanned.is_none_or(|t| t.elapsed() > Duration::from_secs(2)) {
-            outputs = scan(&devices).unwrap_or_default();
+            let now = present(&devices).unwrap_or_default();
+            if now != devices_seen {
+                match scan(&devices) {
+                    Ok(o) => (outputs, devices_seen) = (o, now),
+                    // Устройство пропало посреди опроса: повторим через две секунды.
+                    Err(_) => (outputs, devices_seen) = (Outputs::default(), Vec::new()),
+                }
+            }
             scanned = Some(Instant::now());
         }
-        for command in commands.try_iter() {
+        for command in first.take().into_iter().chain(commands.try_iter()) {
             let place = |e| match e {
                 Endpoint::Game => &outputs.game,
                 Endpoint::Chat => &outputs.chat,
@@ -425,7 +447,11 @@ pub fn run(app: &App, commands: &Receiver<AudioCommand>, stop: &std::sync::atomi
         }
         if let Some(bt) = &outputs.bluetooth {
             match balance {
-                Some(b) => mix.apply(&bt.device, b, &chat),
+                Some(b) if mixed.is_none_or(|(t, old)| old != b || t.elapsed() > Duration::from_secs(1)) => {
+                    mixed = Some((Instant::now(), b));
+                    mix.apply(&bt.device, b, &chat);
+                }
+                Some(_) => {}
                 None if !mix.mixer.is_empty() => mix.restore(&bt.device),
                 None => {}
             }
@@ -441,7 +467,13 @@ pub fn run(app: &App, commands: &Receiver<AudioCommand>, stop: &std::sync::atomi
                 app.changed();
             }
         }
-        std::thread::sleep(Duration::from_millis(120));
+        // Команда из окна будит сразу, иначе ползунок отставал бы от пальца.
+        let pause = if app.watched() || balance.is_some() { 100 } else { 300 };
+        match commands.recv_timeout(Duration::from_millis(pause)) {
+            Ok(c) => first = Some(c),
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => break,
+        }
     }
     if let Some(bt) = &outputs.bluetooth {
         mix.restore(&bt.device);
