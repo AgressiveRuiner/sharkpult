@@ -4,7 +4,7 @@
 
 Controls the Razer BlackShark V3 Pro headset on Windows 10/11 without Razer Synapse. One Rust exe, no driver, no admin rights.
 
-Tested on a simulated headset. Testing on a real one is still in progress.
+Tested on a real headset (2.4 GHz dongle, firmware 1.4.4.0): 11 settings change and return to their old values. Low latency and the microphone bands were tested only on a simulated one.
 
 ![SharkPult](docs/sound.png)
 
@@ -15,6 +15,7 @@ Tested on a simulated headset. Testing on a real one is still in progress.
 - A panel by the tray icon or on the [WinRust bar](https://github.com/HuhDept/WinRust): balance, noise cancelling and the volume of every program instead of the Windows mixer
 - Game/chat balance, the same one the wheel turns, with an on-screen panel
 - Noise cancelling, ambient mode, sidetone
+- Windows sound follows the headset between the dongle and Bluetooth
 - Equalizer: slots stored in the headset, chosen automatically per game
 - Microphone: level and sound preset
 - Battery in the tray, auto power-off, voice prompts, dongle light, wheel function
@@ -31,7 +32,7 @@ Tested on a simulated headset. Testing on a real one is still in progress.
 
 ## Running
 
-Close Synapse (it may overwrite the settings) and start `sharkpult.exe`. A closed window stays in the tray.
+Close Synapse (it may overwrite the settings) and start `sharkpult.exe`. A closed window stays in the tray. The icon can be hidden in the app section of the settings if you open the panel from the WinRust bar.
 
 ## Checking the headset
 

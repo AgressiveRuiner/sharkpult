@@ -4,7 +4,7 @@
 
 Controlează căștile Razer BlackShark V3 Pro în Windows 10/11 fără Razer Synapse. Un singur exe în Rust, fără driver și fără drepturi de administrator.
 
-Testat pe căști simulate. Testarea pe căști reale este în curs.
+Testat pe căști reale (dongle 2,4 GHz, firmware 1.4.4.0): 11 setări se schimbă și revin la valorile inițiale. Latența redusă și benzile microfonului au fost testate doar pe căști simulate.
 
 ![SharkPult](docs/sound.png)
 
@@ -15,6 +15,7 @@ Testat pe căști simulate. Testarea pe căști reale este în curs.
 - Panou lângă pictogramă sau pe [bara WinRust](https://github.com/HuhDept/WinRust): balans, anularea zgomotului și volumul fiecărui program în locul mixerului Windows
 - Balansul joc/chat, același pe care îl rotește rotița, cu panou pe ecran
 - Anularea zgomotului, modul ambiental, auzirea propriei voci
+- Sunetul Windows urmează căștile între dongle și Bluetooth
 - Egalizator: sloturi păstrate în căști, alese automat pentru fiecare joc
 - Microfon: nivel și sunet
 - Baterie în bara de sistem, oprire automată, mesaje vocale, lumina dongle-ului, funcția rotiței
@@ -31,7 +32,7 @@ Testat pe căști simulate. Testarea pe căști reale este în curs.
 
 ## Pornire
 
-Închideți Synapse (poate suprascrie setările) și porniți `sharkpult.exe`. Fereastra închisă rămâne în bara de sistem.
+Închideți Synapse (poate suprascrie setările) și porniți `sharkpult.exe`. Fereastra închisă rămâne în bara de sistem. Pictograma poate fi ascunsă din setările programului, dacă deschideți panoul din bara WinRust.
 
 ## Verificarea căștilor
 
