@@ -39,6 +39,8 @@ pub struct Audio {
     pub bluetooth: Option<Volume>,
     /// Игра и чат уже разведены по своим выходам.
     pub defaults_set: bool,
+    /// Звук Windows идёт не туда, где подключены наушники.
+    pub elsewhere: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -66,7 +68,7 @@ pub enum AudioCommand {
     AppMute(String, bool),
     Level(Endpoint, u8),
     Mute(Endpoint, bool),
-    /// Игры на выход Game, голос на выход Chat.
+    /// Звук туда, где наушники: Game и Chat у донгла или Bluetooth.
     SetDefaults,
 }
 

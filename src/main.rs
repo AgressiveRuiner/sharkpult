@@ -47,7 +47,8 @@ fn demo(page: usize, panel: bool) -> eframe::Result {
     {
         let mut s = app.lock();
         let v = |level| Some(app::Volume { level, muted: false });
-        s.audio = app::Audio { game: v(64), chat: v(80), mic: v(92), bluetooth: None, defaults_set: false };
+        s.audio =
+            app::Audio { game: v(64), chat: v(80), mic: v(92), bluetooth: None, defaults_set: false, elsewhere: false };
         s.panel = panel;
         let app = |exe: &str, name: &str, level, muted| app::AppVolume {
             exe: exe.into(),

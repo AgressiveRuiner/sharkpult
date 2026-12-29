@@ -13,7 +13,7 @@ use windows::core::{GUID, HRESULT, Interface, PCWSTR, Result, interface};
 use super::icon;
 use crate::app::{App, AppVolume, Audio, AudioCommand, Connection, Endpoint, Volume};
 use crate::i18n::tr;
-use crate::mix::{Mixer, levels};
+use crate::mix::{Mixer, follow, levels};
 use crate::settings;
 
 const MIX_FILE: &str = "mix.json";
@@ -121,21 +121,72 @@ fn scan(devices: &IMMDeviceEnumerator) -> Result<Outputs> {
     Ok(out)
 }
 
-fn default_is(devices: &IMMDeviceEnumerator, role: ERole, output: &Option<Output>) -> bool {
-    let id = unsafe { devices.GetDefaultAudioEndpoint(eRender, role) }.and_then(|d| id_of(&d)).ok();
-    output.as_ref().is_some_and(|o| Some(&o.id) == id.as_ref())
+type Id = Vec<u16>;
+const ROLES: [ERole; 3] = [eConsole, eMultimedia, eCommunications];
+
+fn defaults(devices: &IMMDeviceEnumerator) -> [Option<Id>; 3] {
+    ROLES.map(|role| unsafe { devices.GetDefaultAudioEndpoint(eRender, role) }.and_then(|d| id_of(&d)).ok())
 }
 
-fn set_defaults(outputs: &Outputs) -> Result<()> {
+fn set_defaults(wanted: &[Option<Id>; 3]) -> Result<()> {
     unsafe {
         let policy: IPolicyConfig = CoCreateInstance(&POLICY_CONFIG, None, CLSCTX_ALL)?;
-        if let Some(game) = &outputs.game {
-            for role in [eConsole, eMultimedia] {
-                policy.set_default_endpoint(PCWSTR(game.id.as_ptr()), role).ok()?;
+        for (role, id) in ROLES.into_iter().zip(wanted) {
+            if let Some(id) = id {
+                policy.set_default_endpoint(PCWSTR(id.as_ptr()), role).ok()?;
             }
         }
-        if let Some(chat) = &outputs.chat {
-            policy.set_default_endpoint(PCWSTR(chat.id.as_ptr()), eCommunications).ok()?;
+        Ok(())
+    }
+}
+
+impl Outputs {
+    fn ids(&self) -> Vec<Id> {
+        [&self.game, &self.chat, &self.bluetooth].into_iter().flatten().map(|o| o.id.clone()).collect()
+    }
+
+    /// Выходы, которые слышно при этой связи.
+    fn heard(&self, connection: Connection) -> Option<[Id; 3]> {
+        match connection {
+            Connection::Radio | Connection::Cable => {
+                let game = self.game.as_ref()?.id.clone();
+                let chat = self.chat.as_ref().map_or_else(|| game.clone(), |c| c.id.clone());
+                Some([game.clone(), game, chat])
+            }
+            Connection::Bluetooth => {
+                let id = self.bluetooth.as_ref()?.id.clone();
+                Some([id.clone(), id.clone(), id])
+            }
+            _ => None,
+        }
+    }
+}
+
+/// Переводит звук Windows вслед за наушниками, один раз на каждую смену связи.
+#[derive(Default)]
+struct Follow {
+    /// Bluetooth ли сейчас, и с какого времени.
+    seen: Option<(bool, Instant)>,
+    done: Option<bool>,
+    before: Option<[Option<Id>; 3]>,
+}
+
+impl Follow {
+    fn tick(&mut self, connection: Connection, heard: &[Id; 3], ours: &[Id], current: &[Option<Id>; 3]) -> Result<()> {
+        let bluetooth = connection == Connection::Bluetooth;
+        if self.seen.is_none_or(|s| s.0 != bluetooth) {
+            self.seen = Some((bluetooth, Instant::now()));
+        }
+        // Связь может мигнуть, и донгл сразу после запуска ещё не опрошен.
+        let steady = self.seen.is_some_and(|s| s.1.elapsed() > Duration::from_secs(3));
+        if !steady || self.done == Some(bluetooth) {
+            return Ok(());
+        }
+        self.done = Some(bluetooth);
+        let wanted = follow(current, ours, heard, self.before.as_ref());
+        if wanted.iter().any(Option::is_some) {
+            self.before = Some(current.clone());
+            set_defaults(&wanted)?;
         }
         Ok(())
     }
@@ -270,6 +321,7 @@ pub fn run(app: &App, commands: &Receiver<AudioCommand>, stop: &std::sync::atomi
     let mut slow: Option<Instant> = None;
     let mut known: HashMap<String, icon::Info> = HashMap::new();
     let mut listed: Option<Instant> = None;
+    let mut following = Follow::default();
     while !stop.load(std::sync::atomic::Ordering::Relaxed) {
         if scanned.is_none_or(|t| t.elapsed() > Duration::from_secs(2)) {
             outputs = scan(&devices).unwrap_or_default();
@@ -302,7 +354,10 @@ pub fn run(app: &App, commands: &Receiver<AudioCommand>, stop: &std::sync::atomi
                         listed = None;
                         for_app(&all, &exe, |s| s.SetMute(on, &CONTEXT))
                     }
-                    AudioCommand::SetDefaults => set_defaults(&outputs),
+                    AudioCommand::SetDefaults => {
+                        let heard = outputs.heard(app.lock().connection());
+                        set_defaults(&heard.map_or([None, None, None], |h| h.map(Some)))
+                    }
                 }
             };
             if let Err(e) = result {
@@ -314,14 +369,32 @@ pub fn run(app: &App, commands: &Receiver<AudioCommand>, stop: &std::sync::atomi
                 app.fail(format!("{text}: {}", e.message()));
             }
         }
+        let (connection, follow_on) = {
+            let s = app.lock();
+            (s.connection(), s.settings.follow)
+        };
+        let current = defaults(&devices);
+        let heard = outputs.heard(connection);
+        if let Some(h) = heard.as_ref().filter(|_| follow_on)
+            && let Err(e) = following.tick(connection, h, &outputs.ids(), &current)
+        {
+            let text = tr(
+                "Не удалось перевести звук на наушники",
+                "Could not switch the sound to the headset",
+                "Sunetul nu a putut fi mutat pe căști",
+            );
+            app.fail(format!("{text}: {}", e.message()));
+        }
         let read = |o: &Option<Output>| o.as_ref().and_then(Output::read);
         let audio = Audio {
             game: read(&outputs.game),
             chat: read(&outputs.chat),
             mic: read(&outputs.mic),
             bluetooth: read(&outputs.bluetooth),
-            defaults_set: default_is(&devices, eConsole, &outputs.game)
-                && default_is(&devices, eCommunications, &outputs.chat),
+            defaults_set: heard
+                .as_ref()
+                .is_some_and(|h| current[0].as_ref() == Some(&h[0]) && current[2].as_ref() == Some(&h[2])),
+            elsewhere: heard.as_ref().is_some_and(|h| current[0].as_ref().is_none_or(|c| !h.contains(c))),
         };
         if app.watched() && listed.is_none_or(|t| t.elapsed() > Duration::from_millis(400)) {
             listed = Some(Instant::now());

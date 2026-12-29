@@ -22,6 +22,8 @@ pub struct Settings {
     pub hotkeys: bool,
     /// Значок в трее. Без него окошко открывают с панели WinRust.
     pub tray: bool,
+    /// Переводить звук Windows на донгл или Bluetooth вслед за наушниками.
+    pub follow: bool,
     /// Эквалайзер для игр: пока окно впереди, включена его ячейка.
     pub rules: Vec<Rule>,
     /// По Bluetooth баланс делает программа, это её положение 0..=20.
@@ -47,6 +49,7 @@ impl Default for Settings {
             osd: true,
             hotkeys: true,
             tray: true,
+            follow: true,
             rules: Vec::new(),
             soft_balance: BALANCE_CENTER,
             chat_apps: chat.map(String::from).to_vec(),

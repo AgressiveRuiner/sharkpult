@@ -373,6 +373,7 @@ impl Window {
     }
 
     fn page_sound(&mut self, ui: &mut Ui, s: &Snapshot) {
+        self.elsewhere(ui, s);
         let bluetooth = s.connection == Connection::Bluetooth;
         let hint = if bluetooth {
             tr(
@@ -402,7 +403,7 @@ impl Window {
             if let Some(v) = self.wheel(ui, s.balance) {
                 self.app.set_balance(v);
             }
-            if !bluetooth && s.balance.is_some() && !s.audio.defaults_set {
+            if !bluetooth && s.balance.is_some() && !s.audio.defaults_set && !s.audio.elsewhere {
                 ui.add_space(4.0);
                 ui.horizontal_wrapped(|ui| {
                     let name = tr("Развести игру и чат", "Split game and chat", "Separă jocul de chat");
@@ -545,6 +546,7 @@ impl Window {
             let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 9.0), Sense::hover());
             ui.painter().hline(r.x_range(), r.center().y, Stroke::new(1.0, LINE));
         };
+        self.elsewhere(ui, s);
         if there {
             ui.horizontal(|ui| {
                 ui.label(tr("Игра", "Game", "Joc"));
@@ -589,6 +591,25 @@ impl Window {
         }
         if ui.button(tr("Все настройки", "All settings", "Toate setările")).clicked() {
             crate::sys::open_full(&self.app);
+        }
+    }
+
+    /// Звук идёт не в наушники: их громкость ничего не изменит.
+    fn elsewhere(&mut self, ui: &mut Ui, s: &Snapshot) {
+        if !s.audio.elsewhere {
+            return;
+        }
+        Self::notice(
+            ui,
+            tr(
+                "Звук Windows сейчас идёт не в эти наушники, поэтому громкость ничего не меняет",
+                "Windows sound is not going to this headset, so the volume changes nothing",
+                "Sunetul Windows nu merge în aceste căști, așa că volumul nu schimbă nimic",
+            ),
+        );
+        if ui.button(tr("Перевести звук в наушники", "Send sound to the headset", "Trimite sunetul în căști")).clicked()
+        {
+            self.app.audio(AudioCommand::SetDefaults);
         }
     }
 
@@ -969,6 +990,15 @@ impl Window {
                 toggle(ui, Some(s.settings.osd), tr("Плашка на экране", "On-screen panel", "Panou pe ecran"), hint)
             {
                 self.app.edit_settings(|s| s.osd = v);
+            }
+            let hint = tr(
+                "Наушники перешли с донгла на Bluetooth или обратно, и звук Windows идёт туда же",
+                "When the headset moves between the dongle and Bluetooth, Windows sound moves too",
+                "Când căștile trec de la dongle la Bluetooth sau invers, sunetul Windows le urmează",
+            );
+            let title = tr("Звук вслед за наушниками", "Sound follows the headset", "Sunetul urmează căștile");
+            if let Some(v) = toggle(ui, Some(s.settings.follow), title, hint) {
+                self.app.edit_settings(|s| s.follow = v);
             }
             let hint = tr(
                 "Без значка окошко открывается с панели WinRust или повторным запуском программы",

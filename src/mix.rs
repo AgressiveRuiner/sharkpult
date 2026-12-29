@@ -60,6 +60,25 @@ impl Mixer {
     }
 }
 
+/// Какому выходу быть главным после того, как наушники сменили связь. Роли по порядку: обычная, мультимедиа, звонки.
+/// `ours` выходы наушников, `wanted` те, что звучат сейчас, `before` то, что стояло до прошлого переключения.
+/// Чужой выход, например колонки, не трогаем: его выбрал человек.
+pub fn follow<T: PartialEq + Clone>(
+    current: &[Option<T>; 3],
+    ours: &[T],
+    wanted: &[T; 3],
+    before: Option<&[Option<T>; 3]>,
+) -> [Option<T>; 3] {
+    std::array::from_fn(|i| {
+        let now = current[i].as_ref()?;
+        if !ours.contains(now) || wanted.contains(now) {
+            return None;
+        }
+        let old = before.and_then(|b| b[i].clone()).filter(|b| wanted.contains(b));
+        Some(old.unwrap_or_else(|| wanted[i].clone()))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -94,5 +113,19 @@ mod tests {
         // Человек поставил 0.4 при половинной доле: исходная 0.8.
         assert_eq!(m.adjust("a", 0.4, 0.5), None);
         assert!((m.base("a").unwrap() - 0.8).abs() < 1e-6);
+    }
+
+    #[test]
+    fn sound_follows_the_headset_but_not_the_speakers() {
+        let ours = ["game", "chat", "bt"];
+        let (dongle, bluetooth) = (["game", "game", "chat"], ["bt"; 3]);
+        // Наушники ушли на Bluetooth, все роли стояли на Game.
+        let start = [Some("game"); 3];
+        assert_eq!(follow(&start, &ours, &bluetooth, None), [Some("bt"); 3]);
+        // Вернулись на донгл: звонки снова на Game, как было, а не на Chat.
+        assert_eq!(follow(&[Some("bt"); 3], &ours, &dongle, Some(&start)), start);
+        assert_eq!(follow(&[Some("bt"); 3], &ours, &dongle, None), dongle.map(Some));
+        assert_eq!(follow(&[Some("speakers"); 3], &ours, &bluetooth, None), [None; 3]);
+        assert_eq!(follow(&start, &ours, &dongle, None), [None; 3]);
     }
 }

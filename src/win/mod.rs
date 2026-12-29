@@ -188,7 +188,10 @@ pub fn window_ready(cc: &eframe::CreationContext<'_>, app: &App, show: bool) {
 fn report(path: &str, write: bool) {
     let value = match hid::open() {
         Some((link, wireless)) => {
-            let mut value = crate::check::run(&mut Headset::new(link, wireless), write);
+            let mut headset = Headset::new(link, wireless);
+            let probe: std::collections::BTreeMap<_, _> = headset.probe().into_iter().collect();
+            let mut value = crate::check::run(&mut headset, write);
+            value["probe"] = serde_json::json!(probe);
             value["wireless"] = wireless.into();
             value["synapse"] = synapse_running().into();
             value

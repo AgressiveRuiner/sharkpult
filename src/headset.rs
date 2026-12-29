@@ -263,6 +263,13 @@ impl<L: Link> Headset<L> {
     }
 
     /// Включены ли наушники. Без радиоканала спрашивать остальное незачем.
+    /// Сырые ответы для разбора: донгл говорит, что наушников нет, но так ли это.
+    pub fn probe(&mut self) -> Vec<(&'static str, String)> {
+        [("link", 0, cmd::LINK), ("battery", self.route, cmd::BATTERY), ("balance", self.route, cmd::BALANCE)]
+            .map(|(name, route, command)| (name, format!("{:?}", self.exchange(command, route, &[]))))
+            .to_vec()
+    }
+
     pub fn check_link(&mut self) -> Result<bool, Error> {
         if self.route == 0 {
             self.state.linked = Some(true);
