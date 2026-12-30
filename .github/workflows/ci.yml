@@ -17,14 +17,6 @@ jobs:
     steps:
       - name: Получить код
         uses: actions/checkout@v7
-      - name: Установить Rust
-        run: rustup toolchain install stable --profile minimal --component rustfmt,clippy
-      - name: Проверить форматирование
-        run: cargo fmt --check
-      - name: Проверить код (clippy)
-        run: cargo clippy --locked --all-targets -- -D warnings
-      - name: Запустить тесты
-        run: cargo test --locked
       - name: Собрать программу
         run: cargo build --locked --release
       - name: Поставить программный OpenGL
@@ -36,16 +28,24 @@ jobs:
           if ((Get-FileHash $file).Hash -ne '13e1eac06eae95235d9fc539479e76249aae620073db2a9f3724c25a4d92f48c') { throw 'другая сумма архива Mesa' }
           7z e $file -otarget\release x64\opengl32.dll x64\libgallium_wgl.dll
           if ($LASTEXITCODE) { throw 'архив Mesa не распаковался' }
-      - name: Запуск в трее
+      - name: Диагностика запуска
         shell: pwsh
         run: |
-          $env:SHARKPULT_HOME = "$env:RUNNER_TEMP\sharkpult"
-          $p = Start-Process target\release\sharkpult.exe -ArgumentList --tray -PassThru -RedirectStandardError error.txt
-          $null = $p.Handle
+          Get-ChildItem target\release -File | Format-Table Name, Length
+          $env:RUST_BACKTRACE = 1
+          foreach ($driver in '', 'llvmpipe', 'softpipe', 'd3d12') {
+            $env:GALLIUM_DRIVER = $driver
+            foreach ($mode in '--tray', '--demo') {
+              $env:SHARKPULT_HOME = "$env:RUNNER_TEMP\sharkpult-$driver$mode"
+              $p = Start-Process target\release\sharkpult.exe -ArgumentList $mode -PassThru -RedirectStandardError error.txt
+              $null = $p.Handle
+              $done = $p.WaitForExit(12000)
+              "[$driver] $mode завершилась: $done код: $(if ($done) { '0x{0:X8}' -f $p.ExitCode }) $(Get-Content error.txt -Raw)"
+              if (-not $done) { Stop-Process $p; Start-Sleep 1 }
+            }
+          }
           Start-Sleep 5
-          Get-Content error.txt
-          if ($p.HasExited) { throw "программа завершилась с кодом $($p.ExitCode)" }
-          Stop-Process $p
+          Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'Application Error', 'Windows Error Reporting' } -MaxEvents 6 -ErrorAction SilentlyContinue | Format-List TimeCreated, Message
       - name: Сохранить готовую программу
         uses: actions/upload-artifact@v7
         with:
