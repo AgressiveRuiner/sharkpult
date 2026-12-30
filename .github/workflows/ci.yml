@@ -17,8 +17,25 @@ jobs:
     steps:
       - name: Получить код
         uses: actions/checkout@v7
+      - name: Установить Rust
+        run: rustup toolchain install stable --profile minimal --component rustfmt,clippy
+      - name: Проверить форматирование
+        run: cargo fmt --check
+      - name: Проверить код (clippy)
+        run: cargo clippy --locked --all-targets -- -D warnings
+      - name: Запустить тесты
+        run: cargo test --locked
       - name: Собрать программу
         run: cargo build --locked --release
+      - name: Поставить программный OpenGL
+        shell: pwsh
+        run: |
+          # На сервере GitHub нет видеокарты, а окну нужен OpenGL 2.0
+          $file = "$env:RUNNER_TEMP\mesa.7z"
+          Invoke-WebRequest https://github.com/pal1000/mesa-dist-win/releases/download/26.3.3/mesa3d-26.3.3-release-msvc.7z -OutFile $file
+          if ((Get-FileHash $file).Hash -ne '13e1eac06eae95235d9fc539479e76249aae620073db2a9f3724c25a4d92f48c') { throw 'другая сумма архива Mesa' }
+          7z e $file -otarget\release x64\opengl32.dll x64\libgallium_wgl.dll
+          if ($LASTEXITCODE) { throw 'архив Mesa не распаковался' }
       - name: Запуск в трее
         shell: pwsh
         run: |
