@@ -27,12 +27,25 @@ jobs:
         run: cargo test --locked
       - name: Собрать программу
         run: cargo build --locked --release
+      - name: Поставить программный OpenGL
+        shell: pwsh
+        run: |
+          # На сервере GitHub нет видеокарты, а окну нужен OpenGL 2.0
+          $file = "$env:RUNNER_TEMP\mesa.7z"
+          Invoke-WebRequest https://github.com/pal1000/mesa-dist-win/releases/download/26.3.3/mesa3d-26.3.3-release-msvc.7z -OutFile $file
+          if ((Get-FileHash $file).Hash -ne '13e1eac06eae95235d9fc539479e76249aae620073db2a9f3724c25a4d92f48c') { throw 'другая сумма архива Mesa' }
+          7z e $file -otarget\release x64\opengl32.dll x64\libgallium_wgl.dll
+          if ($LASTEXITCODE) { throw 'архив Mesa не распаковался' }
       - name: Запуск в трее
         shell: pwsh
         run: |
           $env:SHARKPULT_HOME = "$env:RUNNER_TEMP\sharkpult"
-          $p = Start-Process target\release\sharkpult.exe -ArgumentList --tray -PassThru
+          # Без этого Mesa берёт d3d12, а с ним программа на сервере падает
+          $env:GALLIUM_DRIVER = 'llvmpipe'
+          $p = Start-Process target\release\sharkpult.exe -ArgumentList --tray -PassThru -RedirectStandardError error.txt
+          $null = $p.Handle
           Start-Sleep 5
+          Get-Content error.txt
           if ($p.HasExited) { throw "программа завершилась с кодом $($p.ExitCode)" }
           Stop-Process $p
       - name: Сохранить готовую программу
