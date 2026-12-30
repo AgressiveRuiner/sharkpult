@@ -23,12 +23,23 @@ const BG: Color32 = rgb(paint::BG);
 const SIDE: Color32 = Color32::from_rgb(0x14, 0x14, 0x14);
 const CARD: Color32 = rgb(paint::CARD);
 const LINE: Color32 = rgb(paint::LINE);
-const HOVER: Color32 = Color32::from_rgb(0x2E, 0x2E, 0x2C);
+const HOVER: Color32 = Color32::from_rgb(0x3C, 0x3C, 0x3A);
 const TEXT: Color32 = rgb(paint::TEXT);
 const DIM: Color32 = rgb(paint::DIM);
 const ACCENT: Color32 = rgb(paint::ACCENT);
+/// Тонкая кромка карточки, чтобы она не сливалась с фоном.
+const EDGE: Stroke = Stroke { width: 1.0, color: Color32::from_rgb(0x42, 0x42, 0x40) };
 const RED: Color32 = Color32::from_rgb(0xE5, 0x48, 0x4D);
 const GREEN: Color32 = Color32::from_rgb(0x5F, 0xB3, 0x6A);
+
+/// Цвета, которые сочетаются с терракотой: у каждого раздела свой, чтобы их было видно сразу.
+const HUES: [Color32; 5] = [
+    Color32::from_rgb(0xE0, 0x86, 0x68),
+    Color32::from_rgb(0xC3, 0xA0, 0xDC),
+    Color32::from_rgb(0x9C, 0xC4, 0x8A),
+    Color32::from_rgb(0x8A, 0xB4, 0xD8),
+    Color32::from_rgb(0xE0, 0xB3, 0x6A),
+];
 
 const EQ_LIMIT: f32 = 6.0;
 
@@ -108,7 +119,7 @@ pub fn style(ctx: &egui::Context) {
     style.spacing.item_spacing = vec2(10.0, 10.0);
     style.spacing.button_padding = vec2(14.0, 7.0);
     style.spacing.interact_size.y = 32.0;
-    for (kind, size) in [(egui::TextStyle::Body, 14.0), (egui::TextStyle::Button, 14.0), (egui::TextStyle::Small, 12.0)]
+    for (kind, size) in [(egui::TextStyle::Body, 14.0), (egui::TextStyle::Button, 14.0), (egui::TextStyle::Small, 13.0)]
     {
         style.text_styles.insert(kind, FontId::proportional(size));
     }
@@ -118,6 +129,7 @@ pub fn style(ctx: &egui::Context) {
 fn card<R>(ui: &mut Ui, title: &str, hint: &str, body: impl FnOnce(&mut Ui) -> R) -> R {
     egui::Frame::new()
         .fill(CARD)
+        .stroke(EDGE)
         .corner_radius(CornerRadius::same(14))
         .inner_margin(Margin::symmetric(20, 16))
         .show(ui, |ui| {
@@ -125,7 +137,7 @@ fn card<R>(ui: &mut Ui, title: &str, hint: &str, body: impl FnOnce(&mut Ui) -> R
             ui.label(RichText::new(title).size(16.0));
             if !hint.is_empty() {
                 ui.add_space(-6.0);
-                ui.label(RichText::new(hint).size(12.5).color(DIM));
+                ui.label(RichText::new(hint).size(13.5).color(DIM));
             }
             ui.add_space(2.0);
             body(ui)
@@ -175,7 +187,7 @@ fn toggle(ui: &mut Ui, on: Option<bool>, title: &str, hint: &str) -> Option<bool
             ui.spacing_mut().item_spacing.y = 2.0;
             ui.label(title);
             if !hint.is_empty() {
-                ui.label(RichText::new(hint).size(12.5).color(DIM));
+                ui.label(RichText::new(hint).size(13.5).color(DIM));
             }
         });
     });
@@ -206,7 +218,7 @@ fn connection_line(ui: &mut Ui, connection: Connection) {
     };
     let (dot, _) = ui.allocate_exact_size(Vec2::splat(8.0), Sense::hover());
     ui.painter().circle_filled(dot.center(), 4.0, color);
-    ui.label(RichText::new(text).size(13.0).color(DIM));
+    ui.label(RichText::new(text).size(14.0).color(DIM));
 }
 
 fn missing(ui: &mut Ui) {
@@ -416,7 +428,7 @@ impl Window {
                             "Windows sound goes to Game, voice calls to Chat. Otherwise the wheel has nothing to mix",
                             "Sunetul Windows merge în Game, vocea în Chat. Altfel rotița nu are ce amesteca",
                         ))
-                        .size(12.5)
+                        .size(13.5)
                         .color(DIM),
                     );
                 });
@@ -475,7 +487,7 @@ impl Window {
                         let ink = if muted { DIM } else { ACCENT };
                         let first = name.chars().next().unwrap_or('?').to_uppercase().to_string();
                         ui.painter().rect_filled(rect.shrink(4.0), CornerRadius::same(7), ink.gamma_multiply(0.18));
-                        ui.painter().text(rect.center(), Align2::CENTER_CENTER, first, FontId::proportional(13.0), ink);
+                        ui.painter().text(rect.center(), Align2::CENTER_CENTER, first, FontId::proportional(14.0), ink);
                     }
                 }
                 if muted {
@@ -488,7 +500,7 @@ impl Window {
                 ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = 0.0;
                     ui.spacing_mut().interact_size.y = 20.0;
-                    let text = RichText::new(name).size(13.0).color(if muted { DIM } else { TEXT });
+                    let text = RichText::new(name).size(14.0).color(if muted { DIM } else { TEXT });
                     ui.add(egui::Label::new(text).truncate());
                     let id = format!("app {}", app.exe);
                     if let Some(v) = self.slider(ui, &id, Some(app.volume.level as f32), 100.0, "%") {
@@ -577,7 +589,7 @@ impl Window {
                 ]
             };
             for (name, endpoint, volume) in outputs {
-                ui.label(RichText::new(name).size(13.0));
+                ui.label(RichText::new(name).size(14.0));
                 ui.add_space(-8.0);
                 if let Some(v) =
                     self.slider(ui, &format!("volume {endpoint:?}"), volume.map(|v| v.level.into()), 100.0, "%")
@@ -671,14 +683,14 @@ impl Window {
                 pos2(x, rect.top() + 6.0),
                 Align2::CENTER_CENTER,
                 value,
-                FontId::proportional(12.5),
+                FontId::proportional(13.5),
                 if hot { TEXT } else { DIM },
             );
             p.text(
                 pos2(x, rect.bottom() - 6.0),
                 Align2::CENTER_CENTER,
                 FREQUENCIES[i],
-                FontId::proportional(12.5),
+                FontId::proportional(13.5),
                 DIM,
             );
         }
@@ -740,7 +752,7 @@ impl Window {
                     "These buttons write a ready curve into the selected slot. Double-click a band to zero it",
                     "Butoanele scriu o curbă gata făcută în locul ales. Dublu clic pe o bandă o pune la zero",
                 ))
-                .size(12.5)
+                .size(13.5)
                 .color(DIM),
             );
         });
@@ -964,7 +976,7 @@ impl Window {
             }
         });
         if let Some(f) = &h.firmware {
-            ui.label(RichText::new(format!("{} {f}", tr("Прошивка", "Firmware", "Firmware"))).size(12.5).color(DIM));
+            ui.label(RichText::new(format!("{} {f}", tr("Прошивка", "Firmware", "Firmware"))).size(13.5).color(DIM));
         }
     }
 
@@ -1082,7 +1094,7 @@ impl Window {
                 env!("CARGO_PKG_VERSION"),
                 tr("не связана с Razer Inc.", "not affiliated with Razer Inc.", "fără legătură cu Razer Inc.")
             ))
-            .size(12.5)
+            .size(13.5)
             .color(DIM),
         );
     }
@@ -1101,11 +1113,11 @@ impl Window {
             ui.painter().rect_filled(fill, CornerRadius::same(3), if b <= 15 { RED } else { ACCENT });
             let charging = s.headset.charging == Some(true) && s.connection != Connection::Bluetooth;
             let tail = if charging { tr(", заряжаются", ", charging", ", se încarcă") } else { "" };
-            ui.label(RichText::new(format!("{} {b}%{tail}", tr("Заряд", "Battery", "Baterie"))).size(13.0).color(DIM));
+            ui.label(RichText::new(format!("{} {b}%{tail}", tr("Заряд", "Battery", "Baterie"))).size(14.0).color(DIM));
         }
         ui.add_space(14.0);
         ui.spacing_mut().item_spacing.y = 4.0;
-        for page in PAGES {
+        for (page, hue) in PAGES.into_iter().zip(HUES) {
             let on = self.page == page;
             let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 38.0), Sense::click());
             response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, on, page.name()));
@@ -1113,8 +1125,11 @@ impl Window {
                 ui.painter().rect_filled(rect, CornerRadius::same(10), if on { HOVER } else { CARD });
             }
             let ink = if on { TEXT } else { DIM };
+            let mark =
+                Rect::from_center_size(rect.left_center() + vec2(15.0, 0.0), vec2(4.0, if on { 18.0 } else { 10.0 }));
+            ui.painter().rect_filled(mark, CornerRadius::same(2), hue);
             ui.painter().text(
-                rect.left_center() + vec2(14.0, 0.0),
+                rect.left_center() + vec2(27.0, 0.0),
                 Align2::LEFT_CENTER,
                 page.name(),
                 FontId::proportional(14.5),
@@ -1133,7 +1148,7 @@ impl Window {
             .inner_margin(Margin::symmetric(16, 10))
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.label(RichText::new(text).size(13.5));
+                ui.label(RichText::new(text).size(14.0));
             });
     }
 

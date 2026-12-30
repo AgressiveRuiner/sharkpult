@@ -11,10 +11,10 @@ use crate::mix;
 pub const FONT: &[u8] = include_bytes!("../assets/Onest.ttf");
 
 pub const BG: [u8; 3] = [0x19, 0x19, 0x19];
-pub const CARD: [u8; 3] = [0x24, 0x24, 0x23];
-pub const LINE: [u8; 3] = [0x3A, 0x3A, 0x38];
+pub const CARD: [u8; 3] = [0x2D, 0x2D, 0x2C];
+pub const LINE: [u8; 3] = [0x4C, 0x4C, 0x49];
 pub const TEXT: [u8; 3] = [0xEF, 0xEF, 0xEF];
-pub const DIM: [u8; 3] = [0x9C, 0x9C, 0x9C];
+pub const DIM: [u8; 3] = [0xC2, 0xC0, 0xBA];
 pub const ACCENT: [u8; 3] = [0xD9, 0x77, 0x57];
 
 pub const OSD_W: u32 = 340;
